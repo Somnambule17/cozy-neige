@@ -16,15 +16,15 @@ jobs:
         run: |
           mkdir -p cozy && cd cozy
           mkdir -p app/src/main/java/app/cozy/snow app/src/main/res/xml app/src/main/res/values app/src/main/res/drawable app/src/main/res/drawable-nodpi app/src/main/res/mipmap-anydpi-v26
-          cp ../workflow-assets/plow.png app/src/main/res/drawable-nodpi/plow.png
+          asset=../workflow-assets/plow.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/plow.png; [ -f "$asset" ] || asset=../plow.png; cp "$asset" app/src/main/res/drawable-nodpi/plow.png
 
-          cp ../workflow-assets/elf.png app/src/main/res/drawable-nodpi/elf.png
+          asset=../workflow-assets/elf.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/elf.png; [ -f "$asset" ] || asset=../elf.png; cp "$asset" app/src/main/res/drawable-nodpi/elf.png
 
-          cp ../workflow-assets/santa.png app/src/main/res/drawable-nodpi/santa.png
+          asset=../workflow-assets/santa.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/santa.png; [ -f "$asset" ] || asset=../santa.png; cp "$asset" app/src/main/res/drawable-nodpi/santa.png
 
-          cp ../workflow-assets/yeti.png app/src/main/res/drawable-nodpi/yeti.png
+          asset=../workflow-assets/yeti.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/yeti.png; [ -f "$asset" ] || asset=../yeti.png; cp "$asset" app/src/main/res/drawable-nodpi/yeti.png
 
-          cp ../workflow-assets/snowman.png app/src/main/res/drawable-nodpi/snowman.png
+          asset=../workflow-assets/snowman.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/snowman.png; [ -f "$asset" ] || asset=../snowman.png; cp "$asset" app/src/main/res/drawable-nodpi/snowman.png
 
           cat > settings.gradle.kts <<'EOF'
           pluginManagement {
