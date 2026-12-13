@@ -1984,7 +1984,8 @@ jobs:
                               santaState = 0
                               lastSantaEnd = t
                           }
-                      }                      for (i in gifts.indices.reversed()) {
+                      }
+                      for (i in gifts.indices.reversed()) {
                           val g = gifts[i]
                           val ground = h - 4f * d - pileAt(g.x)
                           if (g.pushed) {
