@@ -15,7 +15,7 @@ jobs:
         run: |
           mkdir -p cozy && cd cozy
           mkdir -p app/src/main/java/app/cozy/snow app/src/main/res/xml app/src/main/res/values app/src/main/res/drawable app/src/main/res/drawable-nodpi app/src/main/res/mipmap-anydpi-v26
-          base64 -d > app/src/main/res/drawable-nodpi/plow.png <<'PLOWPNG'
+base64 -d > app/src/main/res/drawable-nodpi/plow.png <<'PLOWPNG'
             iVBORw0KGgoAAAANSUhEUgAAAU0AAACVCAYAAADc6qgyAAAAAXNSR0IArs4c6QAAAARnQU1BAACx
             jwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAP+lSURBVHhe7J0FXBxZ1rcvDk3TNNC4u7tD3N1d
             SUKMuBISYhBcI0hwdwkQI26TScbdfbIzs2Or867v8/2qCbPZ7Oxr38y+O7uc/J5UdXVRVd1d9a9z
