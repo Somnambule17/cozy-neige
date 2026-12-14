@@ -282,6 +282,13 @@ jobs:
                   Color.parseColor("#D62F3A"), Color.parseColor("#F2B134"), Color.parseColor("#2E9E5B"),
                   Color.parseColor("#3C8DDE"), Color.parseColor("#F07F26"), Color.parseColor("#8E5BD6")
               )
+              private val starColorPalette = intArrayOf(
+                  Color.parseColor("#FFFFFF"), Color.parseColor("#FFD166"), Color.parseColor("#60D5FF"),
+                  Color.parseColor("#FF7EB6"), Color.parseColor("#6EE7B7"), Color.parseColor("#C084FC")
+              )
+              private val starColorNames = arrayOf(
+                  "Blanc pur", "Or", "Bleu glacier", "Rose aurore", "Vert aurore", "Violet"
+              )
 
               private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -348,7 +355,7 @@ jobs:
                   label.setTextColor(cText)
                   val seek = SeekBar(this)
                   seek.max = maxV
-                  seek.progress = sp.getInt(key, def)
+                  seek.progress = sp.getInt(key, def).coerceIn(0, maxV)
                   seek.progressTintList = ColorStateList.valueOf(cGold)
                   seek.thumbTintList = ColorStateList.valueOf(cRed)
                   seek.progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#55FFFFFF"))
@@ -480,6 +487,65 @@ jobs:
                   card.addView(row, lp(4, 4))
               }
 
+              private fun multiColorGrid(card: LinearLayout, key: String, defCsv: String) {
+                  val sp = getSharedPreferences("cozy", MODE_PRIVATE)
+                  val raw = sp.getString(key, defCsv) ?: defCsv
+                  val selected = HashSet<Int>()
+                  for (part in raw.split(",")) {
+                      val idx = part.trim().toIntOrNull()
+                      if (idx != null && idx in starColorPalette.indices) selected.add(idx)
+                  }
+                  if (selected.isEmpty()) {
+                      selected.add(0); selected.add(1); selected.add(2)
+                  }
+                  val btns = ArrayList<Button>()
+                  fun saveAndRefresh() {
+                      val sorted = selected.sorted()
+                      sp.edit().putString(key, sorted.joinToString(",")).apply()
+                      for (i in btns.indices) {
+                          val on = selected.contains(i)
+                          btns[i].background = shape(
+                              if (on) Color.parseColor("#38FFD166") else Color.parseColor("#18FFFFFF"),
+                              14,
+                              if (on) cGold else Color.parseColor("#44FFFFFF"),
+                              if (on) 2 else 1
+                          )
+                          btns[i].setTextColor(if (on) cGold else cText)
+                      }
+                  }
+                  var row = LinearLayout(this)
+                  for (i in starColorNames.indices) {
+                      if (i % 2 == 0) {
+                          row = LinearLayout(this)
+                          row.orientation = LinearLayout.HORIZONTAL
+                          card.addView(row, lp(2, 0))
+                      }
+                      val b = Button(this)
+                      b.text = "● " + starColorNames[i]
+                      b.isAllCaps = false
+                      b.textSize = 13f
+                      b.stateListAnimator = null
+                      b.setPadding(dp(8), dp(8), dp(8), dp(8))
+                      b.setOnClickListener {
+                          if (selected.contains(i)) {
+                              if (selected.size <= 1) {
+                                  Toast.makeText(this, "Garde au moins une couleur", Toast.LENGTH_SHORT).show()
+                                  return@setOnClickListener
+                              }
+                              selected.remove(i)
+                          } else {
+                              selected.add(i)
+                          }
+                          saveAndRefresh()
+                      }
+                      val p = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                      p.setMargins(dp(3), dp(3), dp(3), dp(3))
+                      row.addView(b, p)
+                      btns.add(b)
+                  }
+                  saveAndRefresh()
+              }
+
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   val sp = getSharedPreferences("cozy", MODE_PRIVATE)
@@ -578,6 +644,15 @@ jobs:
                           else -> "très fréquente"
                       }
                   }
+                  slider(cStars, "Vitesse des étoiles filantes", "stars_speed", 50, 100) {
+                      (35 + it * 1.85f).toInt().toString() + " %"
+                  }
+                  val starColLbl = TextView(this)
+                  starColLbl.text = "Couleurs des étoiles filantes (choix multiple)"
+                  starColLbl.textSize = 15f
+                  starColLbl.setTextColor(cText)
+                  cStars.addView(starColLbl, lp(10, 4))
+                  multiColorGrid(cStars, "stars_colors", "0,1,2")
                   note(cStars, "Elles apparaissent sur la nuit étoilée ou sur une photo sombre.")
 
                   // Givre et animaux du décor
@@ -588,9 +663,9 @@ jobs:
                   slider(cWinter, "Transparence des stalactites", "stalactite_opacity", 65, 100) { "$it %" }
                   slider(cWinter, "Délai de régénération", "stalactite_regen", 25, 115) { (5 + it).toString() + " s" }
                   toggle(cWinter, "Cerfs dans le paysage", "deer_on", true)
-                  slider(cWinter, "Nombre de cerfs", "deer_count", 4, 8) { (1 + it).toString() }
+                  slider(cWinter, "Nombre de cerfs (max 3)", "deer_count", 2, 2) { (1 + it.coerceIn(0, 2)).toString() }
                   slider(cWinter, "Taille des cerfs", "deer_size", 45, 100) { (55 + it).toString() + " %" }
-                  note(cWinter, "Les cerfs broutent, tournent la tête et font parfois quelques pas, chacun à son rythme.")
+                  note(cWinter, "Les cerfs se promènent avec fluidité, tournent la tête et baissent le museau pour manger dans la neige.")
 
                   // Neige sur les icones
                   val cIcons = card(col, "🏠 Neige sur mes applications")
@@ -637,6 +712,7 @@ jobs:
                   }
                   slider(cPlow, "Vitesse de roulage", "plowspeed", 50, 100) { "$it %" }
                   slider(cPlow, "Taille du chasse-neige", "size_plow", 50, 100) { (50 + it).toString() + " %" }
+                  slider(cPlow, "Hauteur du sautillement", "plow_bounce", 20, 100) { "$it %" }
                   toggle(cPlow, "Neige soulevée derrière le chasse-neige", "plow_wake", true)
 
                   button(cPlow, "Le faire passer maintenant", cGreen) {
@@ -664,7 +740,7 @@ jobs:
                       sp.edit().putLong("call_yeti", System.currentTimeMillis()).apply()
                       Toast.makeText(this, "Retourne sur l'écran d'accueil pour le voir", Toast.LENGTH_SHORT).show()
                   }
-                  note(cYeti, "Le Yéti descend le long d'une corde, casse le bonhomme de neige, puis remonte en grimpant avec les bras.")
+                  note(cYeti, "Le Yéti descend uniquement si le bonhomme de neige est debout (et jamais pile au-dessus de lui), puis le casse et remonte le long de la corde.")
 
                   // Lutins de Noel
                   val cElves = card(col, "Les lutins de Noël")
@@ -697,18 +773,17 @@ jobs:
                   }
                   note(
                       cSanta,
-                      "Le Père Noël traverse le ciel en traîneau avec ses rennes et laisse tomber des cadeaux que la déneigeuse peut ramasser."
+                      "Le Père Noël traverse le ciel en traîneau avec ses rennes et laisse tomber des cadeaux. Appuie sur un cadeau au sol pour le faire exploser en feu d'artifice multicolore !"
                   )
 
                   // Bonhomme de neige
                   val cMan = card(col, "⛄ Le bonhomme de neige")
                   toggle(cMan, "Bonhomme de neige visible", "snowman_on", true)
                   slider(cMan, "Taille du bonhomme de neige", "size_snowman", 50, 100) { (50 + it).toString() + " %" }
-                  slider(cMan, "Temps avant reconstruction", "snowman_delay", 18, 118) { (2 + it).toString() + " s" }
                   slider(cMan, "Sensibilité aux chocs", "shake", 60, 100) { "$it %" }
                   note(
                       cMan,
-                      "Secoue fort le téléphone ou tape sur son côté : le bonhomme s'effondre, puis se reconstruit tout seul au bout d'un moment."
+                      "Dans toutes les circonstances, si le bonhomme de neige tombe par terre, il se relève tout doucement au bout de 2 secondes."
                   )
 
                   // Inclinaison
@@ -846,7 +921,8 @@ jobs:
 
           class Shoot(
               var x: Float, var y: Float, var ux: Float, var uy: Float,
-              var speed: Float, var len: Float, var maxLife: Float
+              var speed: Float, var len: Float, var maxLife: Float,
+              var color: Int = Color.WHITE
           ) {
               var life: Float = 0f
           }
@@ -886,22 +962,40 @@ jobs:
               var life = 0f
           }
 
-          class Icicle(var x: Float, var length: Float, var width: Float) {
+          class FireworkSpark(
+              var x: Float, var y: Float, var px: Float, var py: Float,
+              var vx: Float, var vy: Float, var r: Float, var color: Int,
+              var life: Float, var maxLife: Float, var twinkleOffset: Float
+          )
+
+          class FireworkFlash(
+              var x: Float, var y: Float, var maxR: Float,
+              var life: Float, var maxLife: Float
+          )
+
+          class Icicle(
+              var x: Float, var length: Float, var width: Float,
+              var seed: Float = Random.nextFloat() * 100f
+          ) {
               var state = 0
               var y = 0f
               var vy = 0f
               var timer = 0f
           }
 
-
-          class DeerActor(var x: Float, var scale: Float, var direction: Float, var walker: Boolean) {
-              var phase = 0f
-              var timer = 0f
-              var grazingInterval = 3f + kotlin.random.Random.nextFloat() * 4f
-              var grazing = false
-              var head = 0f
-              var step = 0f
-              var walkSpeed = 16f + kotlin.random.Random.nextFloat() * 8f
+          class DeerActor(var x: Float, var scale: Float, var direction: Float, var mode: Int) {
+              // mode: 0 = idle, 1 = walk, 2 = graze, 3 = look
+              var modeTimer = 0f
+              var modeDuration = 2.5f + Random.nextFloat() * 4.5f
+              var phase = Random.nextFloat() * 10f
+              var step = Random.nextFloat() * 4f
+              var vx = 0f
+              var targetSpeed = 16f + Random.nextFloat() * 20f
+              var headDrop = if (mode == 2) 1f else 0f
+              var munchPhase = Random.nextFloat() * 6f
+              var lookFactor = 0f
+              var snowNibbleTimer = 0f
+              var breathPhase = Random.nextFloat() * 5f
           }
           class SnowWallpaperService : WallpaperService() {
 
@@ -1041,15 +1135,31 @@ jobs:
                   private var maxPileH = 100f
                   private var ledgeF = 1f
 
-                  // Etoiles filantes
+                  // Etoiles filantes & feux d'artifice
                   private var starsOn = true
                   private var starsNight = false
                   private var starsInterval = 20f
+                  private var starsSpeedFactor = 1f
+                  private val starColorPalette = intArrayOf(
+                      Color.parseColor("#FFFFFF"), Color.parseColor("#FFD166"), Color.parseColor("#60D5FF"),
+                      Color.parseColor("#FF7EB6"), Color.parseColor("#6EE7B7"), Color.parseColor("#C084FC")
+                  )
+                  private var starsColors = intArrayOf(
+                      Color.parseColor("#FFFFFF"), Color.parseColor("#FFD166"), Color.parseColor("#60D5FF")
+                  )
                   private var nightNow = true
                   private var nightCheck = 0f
                   private var nextShootT = 4f
                   private var bgLuma = 0f
                   private val shoots = ArrayList<Shoot>()
+                  private val fireworkSparks = ArrayList<FireworkSpark>()
+                  private val fireworkFlashes = ArrayList<FireworkFlash>()
+                  private val fireworkColors = intArrayOf(
+                      Color.parseColor("#FF3B5C"), Color.parseColor("#FFD166"),
+                      Color.parseColor("#38BDF8"), Color.parseColor("#4ADE80"),
+                      Color.parseColor("#C084FC"), Color.parseColor("#FB923C"),
+                      Color.parseColor("#F472B6"), Color.WHITE
+                  )
 
                   // Neige sur les icones des applications
                   private var ledgeOn = true
@@ -1131,14 +1241,14 @@ jobs:
                   private var wobbleA = 0f
                   private var wobbleV = 0f
                   private var collapsed = false
+                  private var standingUp = false
                   private var collapseP = 0f
                   private var collapseWait = 0f
-                  private var snowmanRebuildDelay = 120f
-                  private var collapseRebuildDelay = 120f
-                  private var standAfterCollapse = false
+                  private val collapseRebuildDelay = 2f
 
                   // Chasse-neige
                   private var plowScale = 1f
+                  private var plowBounceAmp = 1.1f * d
                   private val plowPhoto: Bitmap? by lazy {
                       try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, R.drawable.plow) } catch (e: Throwable) { null }
                   }
@@ -1203,12 +1313,7 @@ jobs:
                           try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, it) } catch (e: Throwable) { null }
                       }
                   }
-                  private var cablePhase = 0
-                  private var cableX = 0f
-                  private var cableY = 0f
-                  private var cableTimer = 0f
-                  private var cableAlpha = 1f
-                  private var cableGesture = false
+
 
                   // Secousses / chocs sur le telephone
                   private val sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -1333,24 +1438,15 @@ jobs:
                               touchX = event.x
                               touchY = event.y
                               tapStalactite(event.x, event.y)
-                              cableGesture = cablePhase == 0 && event.y < 92f * d && abs(event.x - w * 0.5f) < 74f * d
-                              if (cableGesture) {
-                                  cablePhase = 1
-                                  cableX = w * 0.5f
-                                  cableY = max(42f * d, event.y)
-                                  cableAlpha = 1f
-                                  cableTimer = 0f
-                              } else handleTap(event.x, event.y)
+                              handleTap(event.x, event.y)
                           }
                           MotionEvent.ACTION_MOVE -> {
                               touchX = event.x
                               touchY = event.y
                               tapStalactite(event.x, event.y)
-                              if (cableGesture) cableY = event.y.coerceIn(42f * d, h * 0.88f)
                           }
                           MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                               touchActive = false
-                              if (cableGesture) { cableGesture = false; cablePhase = 2; cableTimer = 0f }
                           }
                       }
                   }
@@ -1372,8 +1468,6 @@ jobs:
                       val sp = getSharedPreferences("cozy", MODE_PRIVATE)
                       snowOn = sp.getBoolean("snow_on", true)
                       snowmanOn = sp.getBoolean("snowman_on", true)
-                      snowmanRebuildDelay = (2 + sp.getInt("snowman_delay", 18)).toFloat()
-                      collapseRebuildDelay = snowmanRebuildDelay
                       stalactitesOn = sp.getBoolean("stalactites_on", true)
                       stalactiteOpacity = 1f - sp.getInt("stalactite_opacity", 65) / 100f
                       stalactiteScale = 0.5f + sp.getInt("stalactite_size", 50) / 100f
@@ -1385,15 +1479,24 @@ jobs:
                       }
                       deerOn = sp.getBoolean("deer_on", true)
                       deerScale = 0.55f + sp.getInt("deer_size", 45) / 100f
-                      val deerCount = 1 + sp.getInt("deer_count", 4).coerceIn(0, 8)
+                      val deerCount = (1 + sp.getInt("deer_count", 2).coerceIn(0, 2)).coerceIn(1, 3)
                       while (deerActors.size > deerCount) deerActors.removeAt(deerActors.lastIndex)
                       while (deerActors.size < deerCount) {
                           val idx = deerActors.size
-                          val walker = idx % 3 == 0
-                          val startX = if (walker) w * (0.55f + Random.nextFloat() * 0.5f) else w * (0.12f + Random.nextFloat() * 0.76f)
-                          deerActors.add(DeerActor(startX, deerScale * (0.8f + Random.nextFloat() * 0.35f), if (walker) -1f else 1f, walker))
+                          val initModes = intArrayOf(1, 2, 0)
+                          val mode = initModes[idx % initModes.size]
+                          val startX = (w * (0.18f + idx * 0.28f + (Random.nextFloat() - 0.5f) * 0.12f))
+                              .coerceIn(40f * d, max(41f * d, w - 40f * d))
+                          deerActors.add(
+                              DeerActor(
+                                  startX,
+                                  deerScale * (0.85f + Random.nextFloat() * 0.25f),
+                                  if (Random.nextBoolean()) 1f else -1f,
+                                  mode
+                              )
+                          )
                       }
-                      deerActors.forEach { it.scale = deerScale * (0.8f + Random.nextFloat() * 0.35f) }
+                      deerActors.forEach { it.scale = deerScale * (0.85f + Random.nextFloat() * 0.25f) }
                       densityF = 0.2f + 1.6f * sp.getInt("density", 50) / 100f
                       speedF = 0.3f + 1.4f * sp.getInt("speed", 50) / 100f
                       plowInterval = when (sp.getInt("plowfreq", 2)) {
@@ -1426,6 +1529,7 @@ jobs:
                           startSanta()
                       }
                       plowScale = (50 + sp.getInt("size_plow", 50)) / 100f
+                      plowBounceAmp = (sp.getInt("plow_bounce", 20).coerceIn(0, 100) / 100f) * 5.5f * d
                       snowmanSize = (50 + sp.getInt("size_snowman", 50)) / 100f
                       yetiScale = sp.getInt("yeti_pct", 50) / 100f
                       yetiSpeed = 120f + 440f * sp.getInt("yeti_speed", 50) / 100f
@@ -1454,6 +1558,14 @@ jobs:
                           2 -> 9f
                           else -> 4f
                       }
+                      starsSpeedFactor = 0.35f + (sp.getInt("stars_speed", 50).coerceIn(0, 100) / 100f) * 1.85f
+                      val rawStarCols = sp.getString("stars_colors", "0,1,2") ?: "0,1,2"
+                      val parsedCols = ArrayList<Int>()
+                      for (part in rawStarCols.split(",")) {
+                          val idx = part.trim().toIntOrNull()
+                          if (idx != null && idx in starColorPalette.indices) parsedCols.add(starColorPalette[idx])
+                      }
+                      starsColors = if (parsedCols.isNotEmpty()) parsedCols.toIntArray() else intArrayOf(Color.WHITE)
                       ledgeOn = sp.getBoolean("ledge_on", true)
                       gridCols = 3 + sp.getInt("grid_cols", 1)
                       gridRows = 3 + sp.getInt("grid_rows", 3)
@@ -1562,21 +1674,65 @@ jobs:
                       }
                   }
 
+                  private fun isSnowmanStanding(): Boolean =
+                      snowmanOn && !collapsed && !standingUp && snowmanScale >= 0.9f
+
+                  private fun collapseSnowman() {
+                      collapsed = true
+                      standingUp = false
+                      collapseP = 0f
+                      collapseWait = 0f
+                  }
+
                   // Secousse ou choc : le bonhomme de neige s'effondre
                   private fun onShake() {
                       dropRandomIcicles(2)
-                      if (snowmanScale >= 0.9f && !collapsed) {
-                          collapsed = true
-                          collapseP = 0f
-                          collapseWait = 0f
-                          collapseRebuildDelay = snowmanRebuildDelay
-                          standAfterCollapse = false
+                      if (snowmanScale >= 0.9f && !collapsed && !standingUp) {
+                          collapseSnowman()
+                      }
+                  }
+
+                  private fun spawnFirework(cx: Float, cy: Float) {
+                      fireworkFlashes.add(FireworkFlash(cx, cy, 34f * d, 0f, 0.35f))
+                      val count = 54
+                      for (i in 0 until count) {
+                          val ang = (i.toFloat() / count) * 6.283185f + (Random.nextFloat() - 0.5f) * 0.25f
+                          val spd = (90f + Random.nextFloat() * 240f) * d
+                          val col = fireworkColors[Random.nextInt(fireworkColors.size)]
+                          fireworkSparks.add(
+                              FireworkSpark(
+                                  cx, cy, cx, cy,
+                                  cos(ang) * spd, sin(ang) * spd - 30f * d,
+                                  (1.8f + Random.nextFloat() * 2.4f) * d, col,
+                                  0f, 0.75f + Random.nextFloat() * 0.65f,
+                                  Random.nextFloat() * 12f
+                              )
+                          )
                       }
                   }
 
                   private fun handleTap(x: Float, y: Float) {
+                      // Appuyer sur un cadeau au sol le fait exploser en feu d'artifice multicolore
+                      for (i in gifts.indices.reversed()) {
+                          val g = gifts[i]
+                          if (!g.landed) continue
+                          val cx = g.x
+                          val cy = g.y - g.size * 0.5f
+                          val hitR = max(24f * d, g.size * 1.4f)
+                          val dx = x - cx
+                          val dy = y - cy
+                          if (dx * dx + dy * dy <= hitR * hitR) {
+                              gifts.removeAt(i)
+                              spawnFirework(cx, cy)
+                              burst(cx, cy)
+                              return
+                          }
+                      }
                       val nowTap = System.currentTimeMillis()
-                      if (nowTap - lastTapMs < 350L) return
+                      if (nowTap - lastTapMs < 220L) {
+                          burst(x, y)
+                          return
+                      }
                       lastTapMs = nowTap
                       val sx = snowmanX
                       val brokenTap = snowmanOn && collapsed && collapseP >= 0.7f && snowmanScale > 0.3f &&
@@ -1584,15 +1740,14 @@ jobs:
                           y > snowmanY - 22f * d * snowmanSize && y < snowmanY + 8f * d
                       if (brokenTap) {
                           collapsed = false
-                          standAfterCollapse = false
-                          collapseP = 0f
+                          standingUp = true
                           collapseWait = 0f
-                          snowmanScale = 0f
+                          snowmanScale = 1f
                           snowmanVx = 0f
                           rollAngle = 0f
                           wobbleA = 0f
                           wobbleV = 0f
-                      } else if (snowmanOn && !collapsed && snowmanScale > 0.5f && abs(x - sx) < 30f * d * snowmanSize &&
+                      } else if (snowmanOn && !collapsed && !standingUp && snowmanScale > 0.5f && abs(x - sx) < 30f * d * snowmanSize &&
                           y < snowmanY && y > snowmanY - 75f * d * snowmanSize
                       ) {
                           wobbleV = if (x < sx) 220f else -220f
@@ -1721,12 +1876,14 @@ jobs:
                       val ang = (15f + Random.nextFloat() * 25f) * 0.0174533f
                       val x = if (dirX > 0f) Random.nextFloat() * w * 0.6f else w * 0.4f + Random.nextFloat() * w * 0.6f
                       val y = Random.nextFloat() * h * 0.4f
+                      val col = starsColors[Random.nextInt(starsColors.size)]
                       shoots.add(
                           Shoot(
                               x, y, dirX * cos(ang), sin(ang),
-                              (650f + Random.nextFloat() * 450f) * d,
+                              (650f + Random.nextFloat() * 450f) * d * starsSpeedFactor,
                               (90f + Random.nextFloat() * 70f) * d,
-                              0.7f + Random.nextFloat() * 0.5f
+                              (0.7f + Random.nextFloat() * 0.5f) / max(0.5f, sqrt(starsSpeedFactor)),
+                              col
                           )
                       )
                   }
@@ -1858,8 +2015,24 @@ jobs:
                       }
                   }
                   private fun startYeti() {
-                      if (w == 0 || yetiState != 0 || !snowmanOn || collapsed || snowmanScale < 0.9f) return
-                      yetiRopeX = (w * (0.12f + Random.nextFloat() * 0.76f)).coerceIn(45f * d, w - 45f * d)
+                      if (w == 0 || yetiState != 0 || !isSnowmanStanding()) return
+                      val minMargin = 45f * d
+                      val minDistFromSnowman = min(w * 0.28f, 105f * d)
+                      var candidate = minMargin + Random.nextFloat() * max(10f, w - 2f * minMargin)
+                      for (tries in 0 until 12) {
+                          if (abs(candidate - snowmanX) >= minDistFromSnowman) break
+                          candidate = minMargin + Random.nextFloat() * max(10f, w - 2f * minMargin)
+                      }
+                      if (abs(candidate - snowmanX) < minDistFromSnowman) {
+                          val spaceRight = w - minMargin - snowmanX
+                          val spaceLeft = snowmanX - minMargin
+                          candidate = if (spaceRight >= spaceLeft) {
+                              min(w - minMargin, snowmanX + minDistFromSnowman)
+                          } else {
+                              max(minMargin, snowmanX - minDistFromSnowman)
+                          }
+                      }
+                      yetiRopeX = candidate
                       yetiX = yetiRopeX
                       yetiDir = if (snowmanX >= yetiX) 1f else -1f
                       yetiRopeY = 0f
@@ -1879,11 +2052,11 @@ jobs:
                   private fun update(dt: Float) {
                       t += dt
                       updateElves(dt)
-                      updateCableCar(dt)
                       updateDeer(dt)
                       updateIcicles(dt)
                       beaconPhase += dt
                       updatePlowEffects(dt)
+                      updateFireworks(dt)
                       val rp = 80f * d
                       val damp = (1f - 2.5f * dt).coerceAtLeast(0f)
                       val vmax = 900f * d
@@ -1927,7 +2100,7 @@ jobs:
                       val homeX = w * 0.22f
                       if (snowmanX == 0f) snowmanX = homeX
                       val lim = 28f * d * snowmanSize
-                      if (tiltManOn && !collapsed && snowmanScale >= 0.9f && abs(tilt) > tiltThr) {
+                      if (tiltManOn && !collapsed && !standingUp && snowmanScale >= 0.9f && abs(tilt) > tiltThr) {
                           snowmanVx += tilt * 1100f * d * dt
                           snowmanVx *= (1f - 0.6f * dt).coerceAtLeast(0f)
                           snowmanX += snowmanVx * dt
@@ -1940,7 +2113,7 @@ jobs:
                               snowmanVx = -abs(snowmanVx) * 0.3f
                           }
                           rollAngle += snowmanVx * dt / (36f * d * snowmanSize) * 57.2958f
-                      } else if (collapsed) {
+                      } else if (collapsed || standingUp) {
                           snowmanVx = 0f
                           rollAngle = 0f
                       } else {
@@ -1959,24 +2132,34 @@ jobs:
                       } else {
                           snowmanY += (target - snowmanY) * min(1f, 6f * dt)
                       }
-                      if (!collapsed && pileAt(sx) >= 6f * d && snowmanScale < 1f) {
+                      if (!collapsed && !standingUp && pileAt(sx) >= 6f * d && snowmanScale < 1f) {
                           snowmanScale = min(1f, snowmanScale + dt / 3f)
                       }
-                      if (collapsed) { wobbleV = 0f; wobbleA = 0f } else { wobbleV += (-70f * wobbleA - 4f * wobbleV) * dt; wobbleA += wobbleV * dt }
+                      if (collapsed || standingUp) {
+                          wobbleV = 0f; wobbleA = 0f
+                      } else {
+                          wobbleV += (-70f * wobbleA - 4f * wobbleV) * dt
+                          wobbleA += wobbleV * dt
+                      }
                       if (collapsed) {
                           if (collapseP < 1f) {
-                              collapseP = min(1f, collapseP + dt / 0.5f)
+                              collapseP = min(1f, collapseP + dt / 0.55f)
                           } else {
                               collapseWait += dt
-                              if (collapseWait > collapseRebuildDelay) {
+                              if (collapseWait >= collapseRebuildDelay) {
                                   collapsed = false
-                                  collapseP = 0f
+                                  standingUp = true
                                   collapseWait = 0f
-                                  snowmanScale = if (standAfterCollapse) 1f else 0f
-                                  standAfterCollapse = false
+                                  snowmanScale = 1f
                                   wobbleA = 0f
                                   wobbleV = 0f
                               }
+                          }
+                      } else if (standingUp) {
+                          collapseP = max(0f, collapseP - dt / 0.75f)
+                          if (collapseP <= 0f) {
+                              collapseP = 0f
+                              standingUp = false
                           }
                       }
 
@@ -2111,9 +2294,9 @@ jobs:
                           if (p.life >= p.maxLife || p.y > h) puffs.removeAt(i)
                       }
 
-                      // Le Yeti descend sur corde, frappe, puis remonte en moulinant les bras.
+                      // Le Yeti descend uniquement si le bonhomme est debout, et jamais pile au-dessus de lui.
                       if (yetiState == 0) {
-                          if (yetiOn && yetiInterval > 0f && !collapsed && snowmanScale >= 0.9f &&
+                          if (yetiOn && yetiInterval > 0f && isSnowmanStanding() &&
                               t - lastYetiEnd > yetiInterval
                           ) startYeti()
                       } else {
@@ -2121,20 +2304,30 @@ jobs:
                           val climbSpeed = max(90f, yetiSpeed) * d
                           when (yetiState) {
                               1 -> {
-                                  yetiRopeY += climbSpeed * dt
-                                  val targetY = h - pileAt(yetiRopeX) - 4f * d
-                                  if (yetiRopeY >= targetY) { yetiRopeY = targetY; yetiX = yetiRopeX; yetiState = 2; yetiTimer = 0f }
+                                  if (!isSnowmanStanding()) {
+                                      yetiState = 5
+                                      yetiTimer = 0f
+                                  } else {
+                                      yetiRopeY += climbSpeed * dt
+                                      val targetY = h - pileAt(yetiRopeX) - 4f * d
+                                      if (yetiRopeY >= targetY) { yetiRopeY = targetY; yetiX = yetiRopeX; yetiState = 2; yetiTimer = 0f }
+                                  }
                               }
                               2 -> {
-                                  val dir = if (snowmanX >= yetiX) 1f else -1f
-                                  yetiDir = dir
-                                  yetiX += dir * climbSpeed * dt
-                                  if (abs(snowmanX - yetiX) < 38f * d) { yetiX = snowmanX - dir * 30f * d; yetiState = 3; yetiTimer = 0f }
+                                  if (!isSnowmanStanding()) {
+                                      yetiState = 4
+                                      yetiTimer = 0f
+                                  } else {
+                                      val dir = if (snowmanX >= yetiX) 1f else -1f
+                                      yetiDir = dir
+                                      yetiX += dir * climbSpeed * dt
+                                      if (abs(snowmanX - yetiX) < 38f * d) { yetiX = snowmanX - dir * 30f * d; yetiState = 3; yetiTimer = 0f }
+                                  }
                               }
                               3 -> {
                                   if (!yetiHit && yetiTimer >= 0.48f) {
                                       yetiHit = true
-                                      if (!collapsed && snowmanScale >= 0.9f) { collapsed = true; collapseP = 0f; collapseWait = 0f; collapseRebuildDelay = snowmanRebuildDelay; standAfterCollapse = false }
+                                      if (isSnowmanStanding()) { collapseSnowman() }
                                       burst(sx, snowmanY - 25f * d)
                                   }
                                   if (yetiTimer >= 1.15f) { yetiState = 4; yetiTimer = 0f }
@@ -2874,7 +3067,6 @@ jobs:
                       paint.colorFilter = null
                       drawBackground(c)
                       drawStalactites(c)
-                      drawCableCar(c)
                       drawShoots(c)
                       paint.colorFilter = lightFilter
                       paint.style = Paint.Style.FILL
@@ -2910,6 +3102,7 @@ jobs:
                       drawElves(c)
                       drawSnowSplats(c)
                       paint.colorFilter = null
+                      drawFireworks(c)
                   }
 
                   private fun drawHat(c: Canvas, cx: Float, cy: Float, rot: Float) {
@@ -2932,13 +3125,14 @@ jobs:
                       if (!snowmanOn || snowmanScale <= 0f) return
                       val x = snowmanX
                       val gy = snowmanY
-                      val q = collapseP * collapseP
+                      val smoothUp = collapseP * collapseP * (3f - 2f * collapseP)
+                      val q = if (standingUp) smoothUp else collapseP * collapseP
                       val sc = snowmanScale * snowmanSize
                       val sprite = snowmanPhoto
                       if (sprite != null) {
                           c.save()
-                          c.rotate(if (collapsed) -75f * collapseP else wobbleA.coerceIn(-25f, 25f), x, gy)
-                          if (!collapsed && abs(rollAngle) > 0.5f) c.rotate(rollAngle, x, gy - 36f * d * sc)
+                          c.rotate(if (collapsed || standingUp) -75f * q else wobbleA.coerceIn(-25f, 25f), x, gy)
+                          if (!collapsed && !standingUp && abs(rollAngle) > 0.5f) c.rotate(rollAngle, x, gy - 36f * d * sc)
                           c.scale(sc, sc, x, gy)
                           rect.set(x - 20f * d, gy - 68f * d, x + 20f * d, gy)
                           paint.color = Color.WHITE
@@ -2949,7 +3143,7 @@ jobs:
                       }
                       c.save()
                       c.rotate(wobbleA.coerceIn(-25f, 25f), x, gy)
-                      if (!collapsed && abs(rollAngle) > 0.5f) c.rotate(rollAngle, x, gy - 36f * d * sc)
+                      if (!collapsed && !standingUp && abs(rollAngle) > 0.5f) c.rotate(rollAngle, x, gy - 36f * d * sc)
                       c.scale(sc, sc, x, gy)
 
                       val br = 17f * d
@@ -3066,7 +3260,7 @@ jobs:
                       val ang = u / 6f * 57.2958f
 
                       c.save()
-                      val bounce = abs(sin(t * 24f)) * 0.48f * d
+                      val bounce = abs(sin(t * 24f)) * plowBounceAmp
                       c.translate(plowX, gy - bounce)
                       c.scale(s * d * plowDir, s * d)
 
@@ -3481,16 +3675,18 @@ jobs:
                               val f0 = j.toFloat() / segs
                               val f1 = (j + 1f) / segs
                               val a = (255f * fade * (1f - f0)).toInt().coerceIn(0, 255)
-                              paint.color = Color.argb(a, 255, 255, 255)
-                              paint.strokeWidth = 2.4f * d * (1f - f0) + 0.6f
+                              paint.color = withAlpha(sh.color, a)
+                              paint.strokeWidth = 2.6f * d * (1f - f0) + 0.6f
                               c.drawLine(
                                   sh.x - sh.ux * sh.len * f0, sh.y - sh.uy * sh.len * f0,
                                   sh.x - sh.ux * sh.len * f1, sh.y - sh.uy * sh.len * f1, paint
                               )
                           }
                           paint.style = Paint.Style.FILL
-                          paint.color = Color.argb((255f * fade).toInt().coerceIn(0, 255), 255, 255, 255)
-                          c.drawCircle(sh.x, sh.y, 2.2f * d, paint)
+                          paint.color = withAlpha(sh.color, (255f * fade).toInt())
+                          c.drawCircle(sh.x, sh.y, 2.4f * d, paint)
+                          paint.color = Color.argb((200f * fade).toInt().coerceIn(0, 255), 255, 255, 255)
+                          c.drawCircle(sh.x, sh.y, 1.2f * d, paint)
                           paint.style = Paint.Style.STROKE
                       }
                       paint.style = Paint.Style.FILL
@@ -3521,171 +3717,454 @@ jobs:
                       }
                   }
 
-                  private fun updateCableCar(dt: Float) {
-                      when (cablePhase) {
-                          2 -> { cableTimer += dt; if (cableTimer >= 0.65f) { cablePhase = 3; cableTimer = 0f } }
-                          3 -> {
-                              cableY -= 260f * d * dt
-                              if (cableY <= 42f * d) { cableY = 42f * d; cablePhase = 4 }
+                  private fun updateFireworks(dt: Float) {
+                      for (i in fireworkFlashes.indices.reversed()) {
+                          val fl = fireworkFlashes[i]
+                          fl.life += dt
+                          if (fl.life >= fl.maxLife) fireworkFlashes.removeAt(i)
+                      }
+                      for (i in fireworkSparks.indices.reversed()) {
+                          val sp = fireworkSparks[i]
+                          sp.life += dt
+                          sp.px = sp.x
+                          sp.py = sp.y
+                          val drag = max(0f, 1f - 1.9f * dt)
+                          sp.vx *= drag
+                          sp.vy = sp.vy * drag + 210f * d * dt
+                          sp.x += sp.vx * dt
+                          sp.y += sp.vy * dt
+                          if (sp.life >= sp.maxLife) fireworkSparks.removeAt(i)
+                      }
+                  }
+
+                  private fun drawFireworks(c: Canvas) {
+                      for (fl in fireworkFlashes) {
+                          val k = fl.life / fl.maxLife
+                          val r = fl.maxR * k
+                          val a = ((1f - k) * 190f).toInt().coerceIn(0, 255)
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.argb(a, 255, 240, 180)
+                          c.drawCircle(fl.x, fl.y, r, paint)
+                      }
+                      for (sp in fireworkSparks) {
+                          val k = (sp.life / sp.maxLife).coerceIn(0f, 1f)
+                          val twinkle = 0.65f + 0.35f * sin(t * 24f + sp.twinkleOffset)
+                          val alpha = ((1f - k * k) * twinkle * 255f).toInt().coerceIn(0, 255)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeCap = Paint.Cap.ROUND
+                          paint.strokeWidth = max(1f, sp.r * 0.9f)
+                          paint.color = withAlpha(sp.color, (alpha * 0.7f).toInt())
+                          c.drawLine(sp.px, sp.py, sp.x, sp.y, paint)
+                          paint.style = Paint.Style.FILL
+                          paint.color = withAlpha(sp.color, alpha)
+                          c.drawCircle(sp.x, sp.y, sp.r * (1f - 0.35f * k), paint)
+                          paint.color = Color.argb((alpha * 0.8f).toInt().coerceIn(0, 255), 255, 255, 255)
+                          c.drawCircle(sp.x, sp.y, sp.r * 0.4f, paint)
+                      }
+                      paint.strokeCap = Paint.Cap.BUTT
+                  }
+
+                  private fun pickNextDeerMode(deer: DeerActor) {
+                      val roll = Random.nextFloat()
+                      when {
+                          roll < 0.42f -> {
+                              deer.mode = 1
+                              deer.modeDuration = 2.5f + Random.nextFloat() * 4.5f
+                              deer.targetSpeed = 16f + Random.nextFloat() * 20f
+                              val margin = 60f * d * deer.scale
+                              if (deer.x < margin) deer.direction = 1f
+                              else if (deer.x > w - margin) deer.direction = -1f
+                              else if (Random.nextFloat() < 0.35f) deer.direction *= -1f
                           }
-                          4 -> {
-                              cableAlpha -= 2.8f * dt
-                              if (cableAlpha <= 0f) { cableAlpha = 1f; cablePhase = 0 }
+                          roll < 0.78f -> {
+                              deer.mode = 2
+                              deer.modeDuration = 3f + Random.nextFloat() * 4.5f
+                              deer.targetSpeed = 0f
+                          }
+                          roll < 0.90f -> {
+                              deer.mode = 0
+                              deer.modeDuration = 1.8f + Random.nextFloat() * 3f
+                              deer.targetSpeed = 0f
+                          }
+                          else -> {
+                              deer.mode = 3
+                              deer.modeDuration = 1.6f + Random.nextFloat() * 1.8f
+                              deer.targetSpeed = 0f
                           }
                       }
+                      deer.modeTimer = 0f
                   }
 
                   private fun updateDeer(dt: Float) {
                       if (!deerOn) return
+                      val margin = 48f * d
                       for (deer in deerActors) {
                           deer.phase += dt
-                          deer.timer += dt
-                          val target = if (deer.grazing) 33f else 0f
-                          deer.head += (target - deer.head) * min(1f, 1.1f * dt)
-                          if (!deer.walker && deer.timer > deer.grazingInterval) {
-                              deer.timer = 0f
-                              deer.grazing = !deer.grazing
-                              deer.grazingInterval = 3f + Random.nextFloat() * 4f
+                          deer.breathPhase += dt
+                          deer.modeTimer += dt
+                          if (deer.modeTimer >= deer.modeDuration) {
+                              pickNextDeerMode(deer)
                           }
-                          if (deer.walker) {
-                              deer.step += dt
-                              deer.x += deer.direction * deer.walkSpeed * d * dt
-                              if (deer.x < -48f * d * deer.scale) {
-                                  deer.x = w + 48f * d * deer.scale
-                                  deer.step = 0f
+                          val targetVx = if (deer.mode == 1) deer.direction * deer.targetSpeed * d else 0f
+                          deer.vx += (targetVx - deer.vx) * min(1f, 4.5f * dt)
+                          deer.x += deer.vx * dt
+                          if (abs(deer.vx) > 2f * d) {
+                              deer.step += (abs(deer.vx) / (22f * d)) * dt * 2.1f
+                          }
+                          if (deer.x < margin) {
+                              deer.x = margin; deer.direction = 1f; deer.vx = abs(deer.vx)
+                          } else if (deer.x > w - margin) {
+                              deer.x = w - margin; deer.direction = -1f; deer.vx = -abs(deer.vx)
+                          }
+                          val targetHeadDrop = if (deer.mode == 2) 1f else 0f
+                          deer.headDrop += (targetHeadDrop - deer.headDrop) * min(1f, 2.8f * dt)
+                          val targetLook = if (deer.mode == 3) 1f else 0f
+                          deer.lookFactor += (targetLook - deer.lookFactor) * min(1f, 4f * dt)
+                          if (deer.mode == 2 && deer.headDrop > 0.75f) {
+                              deer.munchPhase += dt * 7.5f
+                              deer.snowNibbleTimer += dt
+                              if (deer.snowNibbleTimer > 0.42f && puffs.size < 320) {
+                                  deer.snowNibbleTimer = 0f
+                                  val ground = h - 4f * d - pileAt(deer.x)
+                                  val s = deer.scale * d
+                                  val muzzleX = deer.x + deer.direction * 24f * s
+                                  puffs.add(
+                                      Puff(
+                                          muzzleX + (Random.nextFloat() - 0.5f) * 6f * d,
+                                          ground - 2f * d,
+                                          (Random.nextFloat() - 0.5f) * 18f * d,
+                                          -(16f + Random.nextFloat() * 20f) * d,
+                                          0.45f + Random.nextFloat() * 0.25f,
+                                          (1.1f + Random.nextFloat() * 1.1f) * d,
+                                          false
+                                      )
+                                  )
                               }
+                          } else {
+                              deer.munchPhase = 0f
                           }
                       }
-                  }                  private fun tapStalactite(x: Float, y: Float) {
+                  }
+
+                  private fun tapStalactite(x: Float, y: Float) {
                       if (!stalactitesOn || y > 115f * d || x < 40f * d || x > w - 40f * d) return
                       val ice = icicles.filter { it.state == 0 }.minByOrNull { abs(it.x * w - x) } ?: return
                       if (abs(ice.x * w - x) < 40f * d) { ice.state = 1; ice.y = 0f; ice.vy = 0f }
                   }
+
                   private fun dropRandomIcicles(amount: Int) {
                       if (stalactitesOn) icicles.filter { it.state == 0 }.shuffled().take(amount).forEach { it.state = 1; it.y = 0f; it.vy = 0f }
                   }
+
                   private fun updateIcicles(dt: Float) {
                       for (ice in icicles) {
                           if (ice.state == 1) {
-                              ice.vy += 1000f * d * dt; ice.y += ice.vy * dt
-                              val x = ice.x * w; val len = (18f + 44f * ice.length) * d * stalactiteScale
-                              if (snowmanOn && !collapsed && snowmanScale >= 0.9f && abs(x - snowmanX) < 36f * d * snowmanSize && ice.y + len >= snowmanY - 65f * d * snowmanSize) { collapsed = true; collapseP = 0f; collapseWait = 0f; collapseRebuildDelay = 2f; standAfterCollapse = true; burst(snowmanX, snowmanY - 24f * d); ice.state = 2; ice.timer = 0f }
-                              else if (ice.y > h - len) { ice.state = 2; ice.timer = 0f }
-                          } else if (ice.state == 2) { ice.timer += dt; if (ice.timer >= stalactiteRegenDelay) { ice.x = Random.nextFloat(); ice.length = 0.55f + Random.nextFloat() * 0.9f; ice.width = 0.45f + Random.nextFloat() * 0.7f; ice.state = 0; ice.y = 0f; ice.timer = 0f } }
-                      }
-                  }
-                  private fun drawStalactites(c: Canvas) {
-                      if (!stalactitesOn || icicles.isEmpty()) return
-                      val size = stalactiteScale
-                      paint.style = Paint.Style.FILL
-                      for (ice in icicles) {
-                          if (ice.state == 2) continue
-                          val x = ice.x * w
-                          val len = (18f + 44f * ice.length) * d * size
-                          val half = (3f + 5f * ice.width) * d * size
-                          val alpha = (255f * stalactiteOpacity).toInt().coerceIn(0, 255)
-                          path.reset()
-                          val top = if (ice.state == 1) ice.y else 0f
-                          path.moveTo(x - half, top)
-                          path.lineTo(x + half, top)
-                          path.lineTo(x + half * 0.55f, top + len * 0.58f)
-                          path.lineTo(x, top + len)
-                          path.lineTo(x - half * 0.6f, top + len * 0.55f)
-                          path.close()
-                          paint.color = Color.argb(alpha, 210, 235, 250)
-                          c.drawPath(path, paint)
-                          paint.color = Color.argb((alpha * 0.42f).toInt(), 255, 255, 255)
-                          c.drawLine(x - half * 0.45f, 2f * d, x - half * 0.12f, len * 0.48f, paint)
+                              ice.vy += 1000f * d * dt
+                              ice.y += ice.vy * dt
+                              val x = ice.x * w
+                              val len = (18f + 44f * ice.length) * d * stalactiteScale
+                              if (isSnowmanStanding() && abs(x - snowmanX) < 36f * d * snowmanSize &&
+                                  ice.y + len >= snowmanY - 65f * d * snowmanSize
+                              ) {
+                                  collapseSnowman()
+                                  burst(snowmanX, snowmanY - 24f * d)
+                                  ice.state = 2
+                                  ice.timer = 0f
+                              } else if (ice.y > h - len) {
+                                  ice.state = 2
+                                  ice.timer = 0f
+                              }
+                          } else if (ice.state == 2) {
+                              ice.timer += dt
+                              if (ice.timer >= stalactiteRegenDelay) {
+                                  ice.x = Random.nextFloat()
+                                  ice.length = 0.55f + Random.nextFloat() * 0.9f
+                                  ice.width = 0.45f + Random.nextFloat() * 0.7f
+                                  ice.seed = Random.nextFloat() * 100f
+                                  ice.state = 0
+                                  ice.y = 0f
+                                  ice.timer = 0f
+                              }
+                          }
                       }
                   }
 
-                  private fun drawCableCar(c: Canvas) {
-                      val sx = w * 0.5f
-                      val sy = 42f * d
+                  private fun drawStalactites(c: Canvas) {
+                      if (!stalactitesOn || icicles.isEmpty()) return
+                      val size = stalactiteScale
+                      for (ice in icicles) {
+                          if (ice.state == 2) continue
+                          val x = ice.x * w
+                          val len = (22f + 48f * ice.length) * d * size
+                          val half = (3.4f + 5.2f * ice.width) * d * size
+                          val top = if (ice.state == 1) ice.y else 0f
+                          val alpha = (255f * stalactiteOpacity).toInt().coerceIn(0, 255)
+                          if (alpha <= 2) continue
+
+                          if (ice.state == 0) {
+                              paint.style = Paint.Style.FILL
+                              paint.shader = null
+                              paint.color = Color.argb((alpha * 0.9f).toInt().coerceIn(0, 255), 240, 248, 255)
+                              rect.set(x - half * 1.35f, -half * 0.35f, x + half * 1.35f, half * 0.55f)
+                              c.drawOval(rect, paint)
+                          }
+
+                          val steps = 8
+                          path.reset()
+                          path.moveTo(x - half * 1.05f, top)
+                          for (k in 1..steps) {
+                              val f = k.toFloat() / steps
+                              val wobble = sin(ice.seed + k * 2.1f) * half * 0.1f * (1f - f)
+                              val wAt = half * (1f - f).let { it * Math.pow(it.toDouble(), 0.28).toFloat() }
+                              path.lineTo(x - max(0.35f * d, wAt) + wobble, top + len * f)
+                          }
+                          path.lineTo(x, top + len + 1.2f * d)
+                          for (k in steps downTo 1) {
+                              val f = k.toFloat() / steps
+                              val wobble = cos(ice.seed * 1.3f + k * 2.3f) * half * 0.1f * (1f - f)
+                              val wAt = half * (1f - f).let { it * Math.pow(it.toDouble(), 0.28).toFloat() }
+                              path.lineTo(x + max(0.35f * d, wAt) + wobble, top + len * f)
+                          }
+                          path.lineTo(x + half * 1.05f, top)
+                          path.close()
+
+                          paint.style = Paint.Style.FILL
+                          paint.shader = LinearGradient(
+                              x, top, x, top + len,
+                              intArrayOf(
+                                  Color.argb((alpha * 0.95f).toInt().coerceIn(0, 255), 255, 255, 255),
+                                  Color.argb((alpha * 0.85f).toInt().coerceIn(0, 255), 220, 239, 255),
+                                  Color.argb((alpha * 0.68f).toInt().coerceIn(0, 255), 168, 216, 245),
+                                  Color.argb((alpha * 0.82f).toInt().coerceIn(0, 255), 218, 243, 255)
+                              ),
+                              floatArrayOf(0f, 0.25f, 0.72f, 1f),
+                              Shader.TileMode.CLAMP
+                          )
+                          c.drawPath(path, paint)
+                          paint.shader = null
+
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeCap = Paint.Cap.ROUND
+                          paint.strokeWidth = max(1f, half * 0.22f)
+                          paint.color = Color.argb((alpha * 0.85f).toInt().coerceIn(0, 255), 255, 255, 255)
+                          c.drawLine(x - half * 0.42f, top + len * 0.08f, x - half * 0.12f, top + len * 0.82f, paint)
+
+                          paint.strokeWidth = max(0.8f, half * 0.15f)
+                          paint.color = Color.argb((alpha * 0.35f).toInt().coerceIn(0, 255), 115, 175, 220)
+                          c.drawLine(x + half * 0.58f, top + len * 0.08f, x + half * 0.16f, top + len * 0.86f, paint)
+
+                          paint.strokeWidth = max(0.8f, 0.9f * d)
+                          paint.color = Color.argb((alpha * 0.42f).toInt().coerceIn(0, 255), 255, 255, 255)
+                          for (r in 1..4) {
+                              val f = r * 0.18f
+                              val hw = half * (1f - f) * 0.78f
+                              val ry = top + len * f
+                              c.drawLine(x - hw, ry, x + hw, ry + 0.6f * d, paint)
+                          }
+
+                          paint.style = Paint.Style.FILL
+                          paint.strokeCap = Paint.Cap.BUTT
+                          paint.color = Color.argb((alpha * 0.85f).toInt().coerceIn(0, 255), 235, 250, 255)
+                          c.drawCircle(x, top + len + 1.2f * d, max(0.9f * d, half * 0.18f), paint)
+                      }
+                  }
+
+                  private fun drawDeerLeg(
+                      c: Canvas, hipX: Float, hipY: Float,
+                      thighAng: Float, shinAng: Float,
+                      len1: Float, len2: Float,
+                      coatColor: Int, hoofColor: Int, thickness: Float
+                  ) {
+                      val kneeX = hipX + sin(thighAng) * len1
+                      val kneeY = hipY + cos(thighAng) * len1
+                      val footX = kneeX + sin(thighAng + shinAng) * len2
+                      val footY = kneeY + cos(thighAng + shinAng) * len2
+
                       paint.style = Paint.Style.STROKE
                       paint.strokeCap = Paint.Cap.ROUND
-                      paint.strokeWidth = 3f * d
-                      paint.color = Color.parseColor("#704F35")
-                      c.drawLine(sx - 37f * d, sy - 9f * d, sx + 37f * d, sy - 9f * d, paint)
+                      paint.color = coatColor
+                      paint.strokeWidth = thickness
+                      c.drawLine(hipX, hipY, kneeX, kneeY, paint)
+                      paint.strokeWidth = thickness * 0.78f
+                      c.drawLine(kneeX, kneeY, footX, footY, paint)
+
                       paint.style = Paint.Style.FILL
-                      paint.color = Color.parseColor("#8B5E3C")
-                      rect.set(sx - 31f * d, sy - 23f * d, sx + 31f * d, sy - 8f * d)
-                      c.drawRoundRect(rect, 4f * d, 4f * d, paint)
-                      paint.color = Color.parseColor("#D6A75F")
-                      rect.set(sx - 24f * d, sy - 20f * d, sx + 24f * d, sy - 17f * d)
-                      c.drawRect(rect, paint)
-                      if (cablePhase == 0) return
-                      paint.style = Paint.Style.STROKE
-                      paint.strokeWidth = 1.8f * d
-                      paint.color = Color.argb((210f * cableAlpha).toInt(), 90, 67, 48)
-                      c.drawLine(sx, sy, cableX, cableY, paint)
-                      paint.style = Paint.Style.FILL
-                      c.save()
-                      c.translate(cableX, cableY)
-                      paint.color = Color.argb((235f * cableAlpha).toInt(), 180, 48, 36)
-                      rect.set(-12f * d, -12f * d, 12f * d, 12f * d)
-                      c.drawRoundRect(rect, 4f * d, 4f * d, paint)
-                      paint.color = Color.argb((230f * cableAlpha).toInt(), 160, 220, 240)
-                      rect.set(-8f * d, -9f * d, 8f * d, 2f * d)
-                      c.drawRoundRect(rect, 2f * d, 2f * d, paint)
-                      paint.color = Color.argb((255f * cableAlpha).toInt(), 230, 206, 160)
-                      c.drawLine(0f, -12f * d, 0f, -20f * d, paint)
-                      c.restore()
+                      paint.color = hoofColor
+                      rect.set(footX - thickness * 0.45f, footY - thickness * 0.3f, footX + thickness * 0.55f, footY + thickness * 0.22f)
+                      c.drawRoundRect(rect, 1f, 1f, paint)
                   }
 
                   private fun drawDeer(c: Canvas) {
                       if (!deerOn) return
+                      val coatMain = Color.parseColor("#8B5D3E")
+                      val coatShadow = Color.parseColor("#6E462D")
+                      val coatLight = Color.parseColor("#D9C5AD")
+                      val hoofDark = Color.parseColor("#2B1E18")
+                      val harnessRed = Color.parseColor("#C83232")
+                      val antlerColor = Color.parseColor("#5C3D28")
+
                       for (deer in deerActors) {
                           val ground = h - 4f * d - pileAt(deer.x)
                           val s = deer.scale * d
-                          val moving = deer.walker
-                          val lookingAtViewer = !moving && deer.phase % 18f > 16.4f
-                          val walkFrame = if ((deer.step * 2.4f).toInt() % 2 == 0) 1 else 2
-                          val frameIndex = if (deerFrames.isEmpty()) 0 else if (moving) walkFrame else if (lookingAtViewer) 6 else if (deer.grazing) 2 else 4
-                          val sprite = deerFrames.getOrNull(frameIndex)
-                          if (sprite != null) {
-                              c.save()
-                              val bob = if (moving) max(0f, sin(deer.step * 7.54f)) * 1.2f * d else 0f
-                              c.translate(deer.x, ground - bob)
-                              c.scale(s * deer.direction, s)
-                              rect.set(-38f, -72f, 42f, 0f)
-                              paint.color = Color.WHITE
-                              paint.alpha = 255
-                              c.drawBitmap(sprite, null, rect, paint)
-                              c.restore()
-                              continue
-                          }
-                          val breath = 1f + 0.018f * sin(deer.phase * 2.1f)
-                          val headTurn = 5f * sin(deer.phase * 0.8f)
+                          val moveRatio = (abs(deer.vx) / (26f * d)).coerceIn(0f, 1.3f)
+                          val gait = deer.step * 6.2f
+                          val bodyBob = sin(gait * 2f) * 1.15f * moveRatio + sin(deer.breathPhase * 2f) * 0.35f
+                          val nibbleBob = if (deer.mode == 2) sin(deer.munchPhase) * 2.5f * deer.headDrop else 0f
+
                           c.save()
                           c.translate(deer.x, ground)
                           c.scale(s * deer.direction, s)
+
                           paint.style = Paint.Style.FILL
-                          paint.color = Color.parseColor("#765039")
-                          c.save(); c.scale(breath, 1f); rect.set(-18f, -25f, 18f, -7f); c.drawOval(rect, paint); c.restore()
-                          paint.color = Color.parseColor("#8C6241")
-                          path.reset(); path.moveTo(6f, -22f); path.lineTo(15f, -41f); path.lineTo(23f, -43f); path.lineTo(25f, -37f); path.lineTo(18f, -34f); path.lineTo(14f, -17f); path.close(); c.drawPath(path, paint)
-                          paint.color = Color.parseColor("#9C7454")
-                          c.save(); c.rotate(headTurn + deer.head, 21f, -43f); rect.set(17f, -52f, 31f, -39f); c.drawOval(rect, paint)
-                          paint.color = Color.parseColor("#3A2A22"); c.drawCircle(28f, -46f, 1f, paint)
-                          paint.color = Color.parseColor("#B77A69"); c.drawCircle(30f, -41f, 1.5f, paint)
-                          paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.strokeWidth = 1.25f
-                          paint.color = Color.parseColor("#6B4A31")
-                          c.drawLine(22f, -50f, 18f, -59f, paint); c.drawLine(18f, -59f, 13f, -62f, paint)
-                          c.drawLine(18f, -59f, 20f, -65f, paint); c.drawLine(25f, -50f, 29f, -58f, paint)
-                          c.drawLine(29f, -58f, 34f, -61f, paint); c.drawLine(29f, -58f, 27f, -64f, paint)
-                          c.drawLine(18f, -44f, 11f, -48f, paint); c.drawLine(11f, -48f, 8f, -45f, paint)
-                          c.restore(); paint.style = Paint.Style.FILL
-                          val stride = if (deer.walker && !deer.grazing) sin(deer.step * 7f) * 3f else 0f
-                          paint.color = Color.parseColor("#5C3C2A")
-                          paint.strokeCap = Paint.Cap.ROUND; paint.strokeWidth = 2.4f
-                          c.drawLine(-12f, -12f, -13f + stride, 0f, paint)
-                          c.drawLine(-4f, -12f, -4f - stride, 0f, paint)
-                          c.drawLine(9f, -12f, 10f - stride, 0f, paint)
-                          c.drawLine(15f, -12f, 16f + stride, 0f, paint)
-                          c.drawLine(-17f, -22f, -23f, -26f + 2f * sin(deer.phase * 1.3f), paint)
+                          paint.color = Color.argb(46, 20, 35, 60)
+                          rect.set(-18f, -2.5f, 18f, 2.5f)
+                          c.drawOval(rect, paint)
+
+                          val hipY = -20f - bodyBob
+                          val fSwingA = sin(gait) * 0.48f * moveRatio
+                          val fSwingB = sin(gait + 3.14159f) * 0.48f * moveRatio
+                          val bSwingA = sin(gait + 2.4f) * 0.46f * moveRatio
+                          val bSwingB = sin(gait + 2.4f + 3.14159f) * 0.46f * moveRatio
+                          val fKneeA = max(0f, -cos(gait)) * 0.52f * moveRatio
+                          val fKneeB = max(0f, -cos(gait + 3.14159f)) * 0.52f * moveRatio
+                          val bKneeA = -max(0f, -cos(gait + 2.4f)) * 0.45f * moveRatio
+                          val bKneeB = -max(0f, -cos(gait + 2.4f + 3.14159f)) * 0.45f * moveRatio
+
+                          // Pattes arriere-plan
+                          drawDeerLeg(c, -12f, hipY + 3f, bSwingB, bKneeB, 9.5f, 9.5f, coatShadow, hoofDark, 2.8f)
+                          drawDeerLeg(c, 10f, hipY + 3f, fSwingB, fKneeB, 9.5f, 9.5f, coatShadow, hoofDark, 2.7f)
+
+                          // Queue
+                          val tailWag = sin(deer.phase * 2.3f) * 2f
+                          paint.style = Paint.Style.FILL
+                          paint.color = coatShadow
+                          path.reset()
+                          path.moveTo(-16f, hipY - 5f)
+                          path.quadTo(-23f, hipY - 8f + tailWag, -22f, hipY - 2f + tailWag)
+                          path.quadTo(-19f, hipY, -15f, hipY - 1f)
+                          path.close()
+                          c.drawPath(path, paint)
+
+                          // Torse + ventre creme
+                          paint.color = coatMain
+                          rect.set(-18f, hipY - 9f, 17f, hipY + 6f)
+                          c.drawOval(rect, paint)
+                          paint.color = coatLight
+                          rect.set(-10f, hipY + 1f, 13f, hipY + 6.5f)
+                          c.drawOval(rect, paint)
+
+                          // Harnais rouge de Noel
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeCap = Paint.Cap.ROUND
+                          paint.strokeWidth = 2.6f
+                          paint.color = harnessRed
+                          path.reset()
+                          path.moveTo(-2f, hipY - 9f)
+                          path.quadTo(-3f, hipY - 1f, -1f, hipY + 6f)
+                          c.drawPath(path, paint)
+                          path.reset()
+                          path.moveTo(9f, hipY - 8f)
+                          path.quadTo(15f, hipY - 2f, 12f, hipY + 5f)
+                          c.drawPath(path, paint)
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#FFD166")
+                          c.drawCircle(13f, hipY - 2f, 1.5f, paint)
+
+                          // Pattes avant-plan
+                          drawDeerLeg(c, -10f, hipY + 3.5f, bSwingA, bKneeA, 9.5f, 9.5f, coatMain, hoofDark, 2.9f)
+                          drawDeerLeg(c, 12f, hipY + 3.5f, fSwingA, fKneeA, 9.5f, 9.5f, coatMain, hoofDark, 2.8f)
+
+                          // Cou + tete (baisse le museau dans la neige pour brouter)
+                          val neckDropAngle = deer.headDrop * 74f + sin(deer.phase * 1.1f) * 2.2f * (1f - deer.headDrop)
+                          c.save()
+                          c.translate(12f, hipY - 5f)
+                          c.rotate(neckDropAngle)
+
+                          paint.style = Paint.Style.FILL
+                          paint.color = coatMain
+                          path.reset()
+                          path.moveTo(-5f, 3f)
+                          path.lineTo(1f, -18f)
+                          path.lineTo(8f, -16f)
+                          path.lineTo(4f, 5f)
+                          path.close()
+                          c.drawPath(path, paint)
+
+                          paint.color = coatLight
+                          path.reset()
+                          path.moveTo(2f, 4f)
+                          path.lineTo(5f, -12f)
+                          path.lineTo(8f, -10f)
+                          path.lineTo(6f, 4f)
+                          path.close()
+                          c.drawPath(path, paint)
+
+                          val headTilt = deer.headDrop * 24f + nibbleBob - deer.lookFactor * 8f
+                          c.save()
+                          c.translate(5f, -18f)
+                          c.rotate(headTilt)
+
+                          val lx = deer.lookFactor * 2f
+                          paint.color = coatShadow
+                          c.save()
+                          c.rotate(-28f, -3f, -4f)
+                          rect.set(-6f, -10f, -1f, -3f)
+                          c.drawOval(rect, paint)
                           c.restore()
+
+                          paint.color = coatMain
+                          rect.set(-5f - lx * 0.5f, -7f, 10f - lx * 0.5f, 4f)
+                          c.drawOval(rect, paint)
+                          paint.color = coatLight
+                          rect.set(4f - lx * 0.8f, -2f, 12f - lx * 0.8f, 3.5f)
+                          c.drawOval(rect, paint)
+
+                          // Harnais museau + nez
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1.4f
+                          paint.color = harnessRed
+                          c.drawLine(5f - lx * 0.7f, -2f, 5f - lx * 0.7f, 3.5f, paint)
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#2A1B14")
+                          c.drawCircle(11.5f - lx * 0.9f, 0f, 1.6f, paint)
+
+                          // Oeil
+                          paint.color = Color.parseColor("#1D1614")
+                          c.drawCircle(4f - lx * 0.5f, -2.5f, 1.3f, paint)
+                          paint.color = Color.WHITE
+                          c.drawCircle(4.4f - lx * 0.5f, -2.9f, 0.45f, paint)
+                          if (deer.lookFactor > 0.35f) {
+                              paint.color = Color.parseColor("#1D1614")
+                              c.drawCircle(-1f, -2.5f, 1.1f * deer.lookFactor, paint)
+                          }
+
+                          // Bois ramifies
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeCap = Paint.Cap.ROUND
+                          paint.strokeWidth = 1.6f
+                          paint.color = antlerColor
+                          c.drawLine(-1f, -6f, -5f, -16f, paint)
+                          c.drawLine(-5f, -16f, -10f, -19f, paint)
+                          c.drawLine(-5f, -16f, -3f, -22f, paint)
+                          c.drawLine(2f, -6f, 5f, -16f, paint)
+                          c.drawLine(5f, -16f, 10f, -18f, paint)
+                          c.drawLine(5f, -16f, 3f, -22f, paint)
+
+                          // Bouffee d'air chaud dans le froid
+                          val breathCycle = (deer.breathPhase * 0.55f) % 1f
+                          if (deer.mode != 2 && breathCycle < 0.45f) {
+                              val bf = breathCycle / 0.45f
+                              paint.style = Paint.Style.FILL
+                              paint.color = Color.argb(((1f - bf) * 95f).toInt().coerceIn(0, 255), 240, 248, 255)
+                              c.drawCircle(13f + bf * 7f, -1f - bf * 3f, 1.4f + bf * 2.2f, paint)
+                          }
+
+                          c.restore() // head
+                          c.restore() // neck
+                          c.restore() // deer
                       }
+                      paint.style = Paint.Style.FILL
+                      paint.strokeCap = Paint.Cap.BUTT
                   }
 
                   private fun drawSmoke(c: Canvas) {
