@@ -24,12 +24,7 @@ jobs:
           asset=../workflow-assets/deer_5.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_5.png; [ -f "$asset" ] || asset=../deer_5.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_5.png
           asset=../workflow-assets/deer_6.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_6.png; [ -f "$asset" ] || asset=../deer_6.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_6.png
           asset=../workflow-assets/arrival_1.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/arrival_1.png; [ -f "$asset" ] || asset=../arrival_1.png; cp "$asset" app/src/main/res/drawable-nodpi/arrival_1.png
-          asset=../workflow-assets/splat_0.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_0.png; [ -f "$asset" ] || asset=../splat_0.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_0.png
           asset=../workflow-assets/splat_1.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_1.png; [ -f "$asset" ] || asset=../splat_1.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_1.png
-          asset=../workflow-assets/splat_2.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_2.png; [ -f "$asset" ] || asset=../splat_2.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_2.png
-          asset=../workflow-assets/splat_3.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_3.png; [ -f "$asset" ] || asset=../splat_3.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_3.png
-          asset=../workflow-assets/splat_4.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_4.png; [ -f "$asset" ] || asset=../splat_4.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_4.png
-          asset=../workflow-assets/splat_5.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_5.png; [ -f "$asset" ] || asset=../splat_5.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_5.png
           asset=../workflow-assets/plow.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/plow.png; [ -f "$asset" ] || asset=../plow.png; cp "$asset" app/src/main/res/drawable-nodpi/plow.png
 
           asset=../workflow-assets/elf.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/elf.png; [ -f "$asset" ] || asset=../elf.png; cp "$asset" app/src/main/res/drawable-nodpi/elf.png
@@ -906,6 +901,7 @@ jobs:
               var grazing = false
               var head = 0f
               var step = 0f
+              var walkSpeed = 16f + kotlin.random.Random.nextFloat() * 8f
           }
           class SnowWallpaperService : WallpaperService() {
 
@@ -1138,6 +1134,8 @@ jobs:
                   private var collapseP = 0f
                   private var collapseWait = 0f
                   private var snowmanRebuildDelay = 120f
+                  private var collapseRebuildDelay = 120f
+                  private var standAfterCollapse = false
 
                   // Chasse-neige
                   private var plowScale = 1f
@@ -1188,7 +1186,7 @@ jobs:
                   private val snowSplats = ArrayList<SnowSplat>()
                   private var snowSplatSize = 1f
                   private val snowSplatFrames: List<Bitmap> by lazy {
-                      listOf(R.drawable.splat_0, R.drawable.splat_1, R.drawable.splat_2, R.drawable.splat_3, R.drawable.splat_4, R.drawable.splat_5).mapNotNull {
+                      listOf(R.drawable.splat_1).mapNotNull {
                           try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, it) } catch (e: Throwable) { null }
                       }
                   }
@@ -1375,6 +1373,7 @@ jobs:
                       snowOn = sp.getBoolean("snow_on", true)
                       snowmanOn = sp.getBoolean("snowman_on", true)
                       snowmanRebuildDelay = (2 + sp.getInt("snowman_delay", 18)).toFloat()
+                      collapseRebuildDelay = snowmanRebuildDelay
                       stalactitesOn = sp.getBoolean("stalactites_on", true)
                       stalactiteOpacity = 1f - sp.getInt("stalactite_opacity", 65) / 100f
                       stalactiteScale = 0.5f + sp.getInt("stalactite_size", 50) / 100f
@@ -1390,7 +1389,9 @@ jobs:
                       while (deerActors.size > deerCount) deerActors.removeAt(deerActors.lastIndex)
                       while (deerActors.size < deerCount) {
                           val idx = deerActors.size
-                          deerActors.add(DeerActor(w * (0.12f + Random.nextFloat() * 0.76f), deerScale * (0.8f + Random.nextFloat() * 0.35f), if (Random.nextBoolean()) 1f else -1f, idx % 3 == 0))
+                          val walker = idx % 3 == 0
+                          val startX = if (walker) w * (0.55f + Random.nextFloat() * 0.5f) else w * (0.12f + Random.nextFloat() * 0.76f)
+                          deerActors.add(DeerActor(startX, deerScale * (0.8f + Random.nextFloat() * 0.35f), if (walker) -1f else 1f, walker))
                       }
                       deerActors.forEach { it.scale = deerScale * (0.8f + Random.nextFloat() * 0.35f) }
                       densityF = 0.2f + 1.6f * sp.getInt("density", 50) / 100f
@@ -1568,6 +1569,8 @@ jobs:
                           collapsed = true
                           collapseP = 0f
                           collapseWait = 0f
+                          collapseRebuildDelay = snowmanRebuildDelay
+                          standAfterCollapse = false
                       }
                   }
 
@@ -1581,6 +1584,7 @@ jobs:
                           y > snowmanY - 22f * d * snowmanSize && y < snowmanY + 8f * d
                       if (brokenTap) {
                           collapsed = false
+                          standAfterCollapse = false
                           collapseP = 0f
                           collapseWait = 0f
                           snowmanScale = 0f
@@ -1964,11 +1968,12 @@ jobs:
                               collapseP = min(1f, collapseP + dt / 0.5f)
                           } else {
                               collapseWait += dt
-                              if (collapseWait > snowmanRebuildDelay) {
+                              if (collapseWait > collapseRebuildDelay) {
                                   collapsed = false
                                   collapseP = 0f
                                   collapseWait = 0f
-                                  snowmanScale = 0f
+                                  snowmanScale = if (standAfterCollapse) 1f else 0f
+                                  standAfterCollapse = false
                                   wobbleA = 0f
                                   wobbleV = 0f
                               }
@@ -2129,7 +2134,7 @@ jobs:
                               3 -> {
                                   if (!yetiHit && yetiTimer >= 0.48f) {
                                       yetiHit = true
-                                      if (!collapsed && snowmanScale >= 0.9f) { collapsed = true; collapseP = 0f; collapseWait = 0f }
+                                      if (!collapsed && snowmanScale >= 0.9f) { collapsed = true; collapseP = 0f; collapseWait = 0f; collapseRebuildDelay = snowmanRebuildDelay; standAfterCollapse = false }
                                       burst(sx, snowmanY - 25f * d)
                                   }
                                   if (yetiTimer >= 1.15f) { yetiState = 4; yetiTimer = 0f }
@@ -3537,15 +3542,18 @@ jobs:
                           deer.timer += dt
                           val target = if (deer.grazing) 33f else 0f
                           deer.head += (target - deer.head) * min(1f, 1.1f * dt)
-                          if (deer.timer > deer.grazingInterval) {
+                          if (!deer.walker && deer.timer > deer.grazingInterval) {
                               deer.timer = 0f
                               deer.grazing = !deer.grazing
                               deer.grazingInterval = 3f + Random.nextFloat() * 4f
                           }
-                          if (deer.walker && !deer.grazing) {
-                              deer.step += dt * 2f
-                              deer.x += deer.direction * 4f * d * dt
-                              if (deer.x < 24f * d || deer.x > w - 24f * d) deer.direction *= -1f
+                          if (deer.walker) {
+                              deer.step += dt
+                              deer.x += deer.direction * deer.walkSpeed * d * dt
+                              if (deer.x < -48f * d * deer.scale) {
+                                  deer.x = w + 48f * d * deer.scale
+                                  deer.step = 0f
+                              }
                           }
                       }
                   }                  private fun tapStalactite(x: Float, y: Float) {
@@ -3561,7 +3569,7 @@ jobs:
                           if (ice.state == 1) {
                               ice.vy += 1000f * d * dt; ice.y += ice.vy * dt
                               val x = ice.x * w; val len = (18f + 44f * ice.length) * d * stalactiteScale
-                              if (snowmanOn && !collapsed && snowmanScale >= 0.9f && abs(x - snowmanX) < 36f * d * snowmanSize && ice.y + len >= snowmanY - 65f * d * snowmanSize) { collapsed = true; collapseP = 0f; collapseWait = 0f; burst(snowmanX, snowmanY - 24f * d); ice.state = 2; ice.timer = 0f }
+                              if (snowmanOn && !collapsed && snowmanScale >= 0.9f && abs(x - snowmanX) < 36f * d * snowmanSize && ice.y + len >= snowmanY - 65f * d * snowmanSize) { collapsed = true; collapseP = 0f; collapseWait = 0f; collapseRebuildDelay = 2f; standAfterCollapse = true; burst(snowmanX, snowmanY - 24f * d); ice.state = 2; ice.timer = 0f }
                               else if (ice.y > h - len) { ice.state = 2; ice.timer = 0f }
                           } else if (ice.state == 2) { ice.timer += dt; if (ice.timer >= stalactiteRegenDelay) { ice.x = Random.nextFloat(); ice.length = 0.55f + Random.nextFloat() * 0.9f; ice.width = 0.45f + Random.nextFloat() * 0.7f; ice.state = 0; ice.y = 0f; ice.timer = 0f } }
                       }
@@ -3630,13 +3638,15 @@ jobs:
                       for (deer in deerActors) {
                           val ground = h - 4f * d - pileAt(deer.x)
                           val s = deer.scale * d
-                          val moving = deer.walker && !deer.grazing
+                          val moving = deer.walker
                           val lookingAtViewer = !moving && deer.phase % 18f > 16.4f
-                          val frameIndex = if (deerFrames.isEmpty()) 0 else if (moving) ((deer.step * 5f).toInt() % 6).coerceIn(0, 5) else if (lookingAtViewer) 6 else if (deer.grazing) 2 else 4
+                          val walkFrame = if ((deer.step * 2.4f).toInt() % 2 == 0) 1 else 2
+                          val frameIndex = if (deerFrames.isEmpty()) 0 else if (moving) walkFrame else if (lookingAtViewer) 6 else if (deer.grazing) 2 else 4
                           val sprite = deerFrames.getOrNull(frameIndex)
                           if (sprite != null) {
                               c.save()
-                              c.translate(deer.x, ground)
+                              val bob = if (moving) max(0f, sin(deer.step * 7.54f)) * 1.2f * d else 0f
+                              c.translate(deer.x, ground - bob)
                               c.scale(s * deer.direction, s)
                               rect.set(-38f, -72f, 42f, 0f)
                               paint.color = Color.WHITE
@@ -3749,11 +3759,10 @@ jobs:
                       paint.color = Color.WHITE
                       paint.style = Paint.Style.FILL
                       for (splat in snowSplats) {
-                          val frame = ((splat.life / 0.075f).toInt()).coerceIn(0, snowSplatFrames.lastIndex)
-                          val bitmap = snowSplatFrames[frame]
+                          val bitmap = snowSplatFrames[0]
                           val targetH = 64f * d * splat.size
                           val targetW = targetH * bitmap.width / bitmap.height
-                          paint.alpha = if (splat.life > 1.35f) ((2f - splat.life) / 0.65f * 255f).toInt().coerceIn(0, 255) else 255
+                          paint.alpha = if (splat.life > 0.45f) ((0.95f - splat.life) / 0.5f * 255f).toInt().coerceIn(0, 255) else 255
                           rect.set(splat.x - targetW * 0.5f, splat.y - targetH * 0.5f, splat.x + targetW * 0.5f, splat.y + targetH * 0.5f)
                           c.drawBitmap(bitmap, null, rect, paint)
                           for (i in 0..4) {
