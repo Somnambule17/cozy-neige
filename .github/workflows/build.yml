@@ -16,6 +16,22 @@ jobs:
         run: |
           mkdir -p cozy && cd cozy
           mkdir -p app/src/main/java/app/cozy/snow app/src/main/res/xml app/src/main/res/values app/src/main/res/drawable app/src/main/res/drawable-nodpi app/src/main/res/mipmap-anydpi-v26
+          asset=../workflow-assets/deer_0.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_0.png; [ -f "$asset" ] || asset=../deer_0.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_0.png
+          asset=../workflow-assets/deer_1.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_1.png; [ -f "$asset" ] || asset=../deer_1.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_1.png
+          asset=../workflow-assets/deer_2.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_2.png; [ -f "$asset" ] || asset=../deer_2.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_2.png
+          asset=../workflow-assets/deer_3.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_3.png; [ -f "$asset" ] || asset=../deer_3.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_3.png
+          asset=../workflow-assets/deer_4.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_4.png; [ -f "$asset" ] || asset=../deer_4.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_4.png
+          asset=../workflow-assets/deer_5.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_5.png; [ -f "$asset" ] || asset=../deer_5.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_5.png
+          asset=../workflow-assets/deer_6.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/deer_6.png; [ -f "$asset" ] || asset=../deer_6.png; cp "$asset" app/src/main/res/drawable-nodpi/deer_6.png
+          asset=../workflow-assets/arrival_0.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/arrival_0.png; [ -f "$asset" ] || asset=../arrival_0.png; cp "$asset" app/src/main/res/drawable-nodpi/arrival_0.png
+          asset=../workflow-assets/arrival_1.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/arrival_1.png; [ -f "$asset" ] || asset=../arrival_1.png; cp "$asset" app/src/main/res/drawable-nodpi/arrival_1.png
+          asset=../workflow-assets/arrival_2.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/arrival_2.png; [ -f "$asset" ] || asset=../arrival_2.png; cp "$asset" app/src/main/res/drawable-nodpi/arrival_2.png
+          asset=../workflow-assets/splat_0.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_0.png; [ -f "$asset" ] || asset=../splat_0.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_0.png
+          asset=../workflow-assets/splat_1.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_1.png; [ -f "$asset" ] || asset=../splat_1.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_1.png
+          asset=../workflow-assets/splat_2.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_2.png; [ -f "$asset" ] || asset=../splat_2.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_2.png
+          asset=../workflow-assets/splat_3.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_3.png; [ -f "$asset" ] || asset=../splat_3.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_3.png
+          asset=../workflow-assets/splat_4.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_4.png; [ -f "$asset" ] || asset=../splat_4.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_4.png
+          asset=../workflow-assets/splat_5.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/splat_5.png; [ -f "$asset" ] || asset=../splat_5.png; cp "$asset" app/src/main/res/drawable-nodpi/splat_5.png
           asset=../workflow-assets/plow.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/plow.png; [ -f "$asset" ] || asset=../plow.png; cp "$asset" app/src/main/res/drawable-nodpi/plow.png
 
           asset=../workflow-assets/elf.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/elf.png; [ -f "$asset" ] || asset=../elf.png; cp "$asset" app/src/main/res/drawable-nodpi/elf.png
@@ -360,6 +376,17 @@ jobs:
                   card.addView(seek, lp(2, 2))
               }
 
+              private fun settingImage(card: LinearLayout, resId: Int) {
+                  val image = android.widget.ImageView(this)
+                  image.setImageResource(resId)
+                  image.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                  image.adjustViewBounds = true
+                  val params = LinearLayout.LayoutParams(dp(90), dp(64))
+                  params.gravity = android.view.Gravity.CENTER_HORIZONTAL
+                  params.topMargin = dp(4)
+                  params.bottomMargin = dp(6)
+                  card.addView(image, params)
+              }
               private fun toggle(card: LinearLayout, text: String, key: String, def: Boolean) {
                   val sp = getSharedPreferences("cozy", MODE_PRIVATE)
                   val sw = Switch(this)
@@ -369,11 +396,11 @@ jobs:
                   sw.isChecked = sp.getBoolean(key, def)
                   sw.thumbTintList = ColorStateList(
                       arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                      intArrayOf(cGold, Color.parseColor("#9E9E9E"))
+                      intArrayOf(Color.parseColor("#43A047"), Color.parseColor("#C62828"))
                   )
                   sw.trackTintList = ColorStateList(
                       arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                      intArrayOf(Color.parseColor("#99C62828"), Color.parseColor("#55FFFFFF"))
+                      intArrayOf(Color.parseColor("#8843A047"), Color.parseColor("#88C62828"))
                   )
                   sw.setOnCheckedChangeListener { _, on -> sp.edit().putBoolean(key, on).apply() }
                   card.addView(sw, lp(6, 6))
@@ -552,11 +579,16 @@ jobs:
                   note(cStars, "Elles apparaissent sur la nuit étoilée ou sur une photo sombre.")
 
                   // Givre et animaux du décor
-                  val cWinter = card(col, "🧊 Givre et faune")
+                  val cWinter = card(col, "❄ Givre et faune")
+                  toggle(cWinter, "Givre sur les bords", "frost_on", true)
+                  slider(cWinter, "Transparence du givre", "frost_transparency", 40, 100) { "$it %" }
+                  slider(cWinter, "Taille du givre", "frost_size", 50, 100) { (50 + it).toString() + " %" }
+                  note(cWinter, "Frotte le bord de l'écran pour gratter localement le givre.")
                   toggle(cWinter, "Stalactites en haut de l'écran", "stalactites_on", true)
                   slider(cWinter, "Quantité de stalactites", "stalactite_count", 5, 12) { (2 + it).toString() }
                   slider(cWinter, "Taille des stalactites", "stalactite_size", 50, 100) { (50 + it).toString() + " %" }
                   slider(cWinter, "Transparence des stalactites", "stalactite_opacity", 65, 100) { "$it %" }
+                  slider(cWinter, "Délai de régénération", "stalactite_regen", 25, 115) { (5 + it).toString() + " s" }
                   toggle(cWinter, "Cerfs dans le paysage", "deer_on", true)
                   slider(cWinter, "Nombre de cerfs", "deer_count", 4, 8) { (1 + it).toString() }
                   slider(cWinter, "Taille des cerfs", "deer_size", 45, 100) { (55 + it).toString() + " %" }
@@ -593,7 +625,8 @@ jobs:
                   )
 
                   // Chasse-neige
-                  val cPlow = card(col, "🚜 Le chasse-neige")
+                  val cPlow = card(col, "Le chasse-neige")
+                  settingImage(cPlow, R.drawable.plow)
                   toggle(cPlow, "Passage au toucher en bas écran", "tap_plow_on", true)
                   slider(cPlow, "Fréquence de passage", "plowfreq", 2, 4) {
                       when (it) {
@@ -607,12 +640,7 @@ jobs:
                   slider(cPlow, "Vitesse de roulage", "plowspeed", 50, 100) { "$it %" }
                   slider(cPlow, "Taille du chasse-neige", "size_plow", 50, 100) { (50 + it).toString() + " %" }
                   toggle(cPlow, "Neige soulevée derrière le chasse-neige", "plow_wake", true)
-                  val colorLabel = TextView(this)
-                  colorLabel.text = "Couleur du chasse-neige"
-                  colorLabel.textSize = 15f
-                  colorLabel.setTextColor(cText)
-                  cPlow.addView(colorLabel, lp(12, 0))
-                  colorRow(cPlow, "plowcolor", plowPalette)
+
                   button(cPlow, "Le faire passer maintenant", cGreen) {
                       sp.edit().putLong("call_plow", System.currentTimeMillis()).apply()
                       Toast.makeText(this, "Retourne sur l'écran d'accueil pour le voir", Toast.LENGTH_SHORT).show()
@@ -621,7 +649,8 @@ jobs:
                       note(cPlow, "Tu peux aussi l'appeler en touchant le bas de l'écran.")
 
                   // Yeti
-                  val cYeti = card(col, "👹 Le yéti")
+                  val cYeti = card(col, "Le Yéti")
+                  settingImage(cYeti, R.drawable.yeti)
                   val sw = Switch(this)
                   sw.text = "Yéti activé"
                   sw.textSize = 16f
@@ -629,14 +658,15 @@ jobs:
                   sw.isChecked = sp.getBoolean("yeti_on", true)
                   sw.thumbTintList = ColorStateList(
                       arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                      intArrayOf(cGold, Color.parseColor("#9E9E9E"))
+                      intArrayOf(Color.parseColor("#43A047"), Color.parseColor("#C62828"))
                   )
                   sw.trackTintList = ColorStateList(
                       arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                      intArrayOf(Color.parseColor("#99C62828"), Color.parseColor("#55FFFFFF"))
+                      intArrayOf(Color.parseColor("#8843A047"), Color.parseColor("#88C62828"))
                   )
                   sw.setOnCheckedChangeListener { _, on -> sp.edit().putBoolean("yeti_on", on).apply() }
                   cYeti.addView(sw, lp(4, 4))
+                  toggle(cYeti, "Tête du Yéti au bord et boule de neige", "yeti_peek_on", true)
                   slider(cYeti, "Fréquence d'apparition", "yeti_freq", 1, 3) {
                       when (it) {
                           0 -> "rare (~15 min)"
@@ -654,15 +684,18 @@ jobs:
                   note(cYeti, "Le Yéti descend le long d'une corde, casse le bonhomme de neige, puis remonte en grimpant avec les bras.")
 
                   // Lutins de Noel
-                  val cElves = card(col, "🧝 Les lutins de Noël")
+                  val cElves = card(col, "Les lutins de Noël")
+                  settingImage(cElves, R.drawable.elf)
                   toggle(cElves, "Lutins activés", "elves_on", true)
                   choiceGrid(cElves, "elf_mode", arrayOf("Boules de neige", "Bonhomme", "Au hasard"), 2, 3)
+                  slider(cElves, "Taille du splash de neige", "splat_size", 50, 100) { (50 + it).toString() + " %" }
                   slider(cElves, "Temps entre les visites", "elf_interval", 9, 59) { (1 + it).toString() + " min" }
                   slider(cElves, "Vitesse de déplacement", "elf_speed", 50, 100) { (30 + (140 * it / 100)).toString() + " %" }
                   slider(cElves, "Taille des lutins", "elf_size", 50, 100) { (25 + (125 * it / 100)).toString() + " %" }
                   note(cElves, "Les lutins arrivent au bas de l’écran pour lancer des boules ou construire un petit bonhomme de neige.")
                   // Pere Noel
-                  val cSanta = card(col, "🎅 Le Père Noël")
+                  val cSanta = card(col, "Le Père Noël")
+                  settingImage(cSanta, R.drawable.santa)
                   toggle(cSanta, "Père Noël activé", "santa_on", true)
                   slider(cSanta, "Fréquence de passage", "santa_freq", 1, 3) {
                       when (it) {
@@ -672,6 +705,8 @@ jobs:
                           else -> "très fréquente (~1,5 min)"
                       }
                   }
+                  slider(cSanta, "Vitesse du traîneau", "santa_speed", 40, 100) { (100 + 2 * it).toString() + " dp/s" }
+                  slider(cSanta, "Nombre de cadeaux", "santa_gifts", 4, 10) { it.toString() }
                   button(cSanta, "Faire passer le traîneau maintenant", cRed) {
                       sp.edit().putLong("call_santa", System.currentTimeMillis()).apply()
                       Toast.makeText(this, "Retourne sur l'écran d'accueil pour le voir", Toast.LENGTH_SHORT).show()
@@ -858,13 +893,23 @@ jobs:
 
           class ElfSnowball(var x: Float, var y: Float, var vx: Float, var vy: Float, var r: Float) {
               var life = 0f
+              var impactTime = Float.POSITIVE_INFINITY
           }
+
+          class SnowSplat(var x: Float, var y: Float, var size: Float) { var life = 0f }
 
           class ElfSnowman(var x: Float, var size: Float) {
               var life = 0f
           }
 
-          class Icicle(var x: Float, var length: Float, var width: Float)
+          class Icicle(var x: Float, var length: Float, var width: Float) {
+              var state = 0
+              var y = 0f
+              var vy = 0f
+              var timer = 0f
+          }
+
+          class FrostMote(var x: Float, var y: Float, var radius: Float, var shade: Int)
 
           class DeerActor(var x: Float, var scale: Float, var direction: Float, var walker: Boolean) {
               var phase = 0f
@@ -981,6 +1026,13 @@ jobs:
                   private var lastSantaEnd = 0f
                   private var santaDir = 1f
                   private var santaNextDrop = 0.6f
+                  private var santaSpeed = 180f
+                  private var santaGiftCount = 4
+                  private val santaArrivalFrames: List<Bitmap> by lazy {
+                      listOf(R.drawable.arrival_0, R.drawable.arrival_1, R.drawable.arrival_2).mapNotNull {
+                          try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, it) } catch (e: Throwable) { null }
+                      }
+                  }
                   private var moundH = 0f
                   private val giftBody = intArrayOf(
                       Color.parseColor("#D62F3A"), Color.parseColor("#2E9E5B"), Color.parseColor("#3C8DDE"),
@@ -1136,6 +1188,15 @@ jobs:
                   private var yetiHit = false
                   private var lastYetiEnd = 0f
                   private var yetiRopeY = 0f
+                  private var yetiRopeX = 0f
+                  private var yetiPeekOn = true
+                  private var yetiPeekState = 0
+                  private var yetiPeekSide = 1f
+                  private var yetiPeekX = 0f
+                  private var yetiPeekY = 0f
+                  private var yetiPeekTimer = 0f
+                  private var yetiPeekWait = 0f
+                  private var yetiPeekBall: ElfSnowball? = null
                   private var tapPlowOn = true
                   private var elvesOn = true
                   private var elfMode = 2
@@ -1146,13 +1207,33 @@ jobs:
                   private val elves = ArrayList<ElfActor>()
                   private val elfBalls = ArrayList<ElfSnowball>()
                   private val elfSnowmen = ArrayList<ElfSnowman>()
+                  private val snowSplats = ArrayList<SnowSplat>()
+                  private var snowSplatSize = 1f
+                  private val snowSplatFrames: List<Bitmap> by lazy {
+                      listOf(R.drawable.splat_0, R.drawable.splat_1, R.drawable.splat_2, R.drawable.splat_3, R.drawable.splat_4, R.drawable.splat_5).mapNotNull {
+                          try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, it) } catch (e: Throwable) { null }
+                      }
+                  }
                   private var stalactitesOn = true
                   private var stalactiteOpacity = 0.65f
                   private var stalactiteScale = 1f
+                  private var stalactiteRegenDelay = 30f
                   private val icicles = ArrayList<Icicle>()
+                  private var frostOn = true
+                  private var frostOpacity = 0.65f
+                  private var frostScale = 1f
+                  private var frostBuiltScale = -1f
+                  private var frostBuiltW = 0
+                  private var frostBuiltH = 0
+                  private val frostMotes = ArrayList<FrostMote>()
                   private var deerOn = true
                   private var deerScale = 1f
                   private val deerActors = ArrayList<DeerActor>()
+                  private val deerFrames: List<Bitmap> by lazy {
+                      listOf(R.drawable.deer_0, R.drawable.deer_1, R.drawable.deer_2, R.drawable.deer_3, R.drawable.deer_4, R.drawable.deer_5, R.drawable.deer_6).mapNotNull {
+                          try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, it) } catch (e: Throwable) { null }
+                      }
+                  }
                   private var cablePhase = 0
                   private var cableX = 0f
                   private var cableY = 0f
@@ -1282,6 +1363,8 @@ jobs:
                               touchActive = true
                               touchX = event.x
                               touchY = event.y
+                              eraseFrost(event.x, event.y)
+                              tapStalactite(event.x, event.y)
                               cableGesture = cablePhase == 0 && event.y < 92f * d && abs(event.x - w * 0.5f) < 74f * d
                               if (cableGesture) {
                                   cablePhase = 1
@@ -1294,6 +1377,8 @@ jobs:
                           MotionEvent.ACTION_MOVE -> {
                               touchX = event.x
                               touchY = event.y
+                              eraseFrost(event.x, event.y)
+                              tapStalactite(event.x, event.y)
                               if (cableGesture) cableY = event.y.coerceIn(42f * d, h * 0.88f)
                           }
                           MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -1324,11 +1409,16 @@ jobs:
                       stalactitesOn = sp.getBoolean("stalactites_on", true)
                       stalactiteOpacity = 1f - sp.getInt("stalactite_opacity", 65) / 100f
                       stalactiteScale = 0.5f + sp.getInt("stalactite_size", 50) / 100f
+                      stalactiteRegenDelay = (5 + sp.getInt("stalactite_regen", 25)).toFloat()
                       val icicleCount = 2 + sp.getInt("stalactite_count", 5).coerceIn(0, 12)
                       if (icicles.size != icicleCount) {
                           icicles.clear()
                           for (i in 0 until icicleCount) icicles.add(Icicle(Random.nextFloat(), 0.55f + Random.nextFloat() * 0.9f, 0.45f + Random.nextFloat() * 0.7f))
                       }
+                      frostOn = sp.getBoolean("frost_on", true)
+                      frostOpacity = 1f - sp.getInt("frost_transparency", 40) / 100f
+                      frostScale = 0.5f + sp.getInt("frost_size", 50) / 100f
+                      if (frostBuiltW != w || frostBuiltH != h || frostBuiltScale != frostScale) buildFrost()
                       deerOn = sp.getBoolean("deer_on", true)
                       deerScale = 0.55f + sp.getInt("deer_size", 45) / 100f
                       val deerCount = 1 + sp.getInt("deer_count", 4).coerceIn(0, 8)
@@ -1353,6 +1443,8 @@ jobs:
                       accF = 0.2f + 1.6f * sp.getInt("accum", 50) / 100f
                       wakeOn = sp.getBoolean("plow_wake", true)
                       santaOn = sp.getBoolean("santa_on", true)
+                      santaSpeed = (100f + 2f * sp.getInt("santa_speed", 40)) * d
+                      santaGiftCount = sp.getInt("santa_gifts", 4).coerceIn(1, 10)
                       santaInterval = when (sp.getInt("santa_freq", 1)) {
                           0 -> 900f
                           1 -> 480f
@@ -1423,8 +1515,10 @@ jobs:
                       cBodyDark = bodyDarks[pc]
                       cBodyLight = bodyLights[pc]
                       yetiOn = sp.getBoolean("yeti_on", true)
+                      yetiPeekOn = sp.getBoolean("yeti_peek_on", true)
                       elvesOn = sp.getBoolean("elves_on", true)
                       elfMode = sp.getInt("elf_mode", 2).coerceIn(0, 2)
+                      snowSplatSize = 0.5f + sp.getInt("splat_size", 50).coerceIn(0, 100) / 100f
                       elfInterval = (1 + sp.getInt("elf_interval", 9)) * 60f
                       elfSpeed = 0.3f + 1.4f * sp.getInt("elf_speed", 50) / 100f
                       elfScale = 0.25f + 1.25f * sp.getInt("elf_size", 50) / 100f
@@ -1504,6 +1598,7 @@ jobs:
 
                   // Secousse ou choc : le bonhomme de neige s'effondre
                   private fun onShake() {
+                      dropRandomIcicles(2)
                       if (snowmanScale >= 0.9f && !collapsed) {
                           collapsed = true
                           collapseP = 0f
@@ -1670,21 +1765,22 @@ jobs:
                   private fun startSanta() {
                       if (w == 0 || santaState != 0) return
                       santaDir = 1f
-                      santaX = -90f * d * santaScale
+                      santaX = -110f * d * santaScale
                       santaFeetY = 76f * d
                       santaState = 1
                       santaTimer = 0f
                       santaDrops = 0
-                      santaTotal = 3 + Random.nextInt(3)
-                      santaNextDrop = 0.65f
+                      santaTotal = santaGiftCount
+                      santaNextDrop = 1.15f
                   }
 
                   private fun dropGift() {
                       val side = if (santaDrops % 2 == 0) 1f else -1f
                       val sz = (11f + Random.nextFloat() * 8f) * d
                       val k = Random.nextInt(giftBody.size)
-                      val g = Gift(santaX, santaFeetY - 8f * d * santaScale, sz, giftBody[k], giftRibbon[k])
-                      g.tx = (santaX + side * (24f + Random.nextFloat() * 26f) * d * santaScale)
+                      val giftX = santaX - 45f * d * santaScale
+                      val g = Gift(giftX, santaFeetY - 8f * d * santaScale, sz, giftBody[k], giftRibbon[k])
+                      g.tx = (giftX + side * (24f + Random.nextFloat() * 26f) * d * santaScale)
                           .coerceIn(sz, w - sz)
                       g.vx = (g.tx - g.x) / 0.45f
                       g.vy = -60f * d
@@ -1727,11 +1823,19 @@ jobs:
                   private fun throwElfSnowball(e: ElfActor) {
                       val gy = h - 4f * d - pileAt(e.x)
                       val aim = if (e.x < w * 0.5f) 1f else -1f
-                      elfBalls.add(ElfSnowball(e.x + e.dir * 15f * d * e.size, gy - 34f * d * e.size, aim * (55f + Random.nextFloat() * 45f) * d * elfSpeed, -(230f + Random.nextFloat() * 90f) * d * elfSpeed, (5f + Random.nextFloat() * 2f) * d * e.size))
+                      val startX = e.x + e.dir * 15f * d * e.size
+                      val startY = gy - 34f * d * e.size
+                      val targetX = (e.x + aim * (w * (0.25f + Random.nextFloat() * 0.35f))).coerceIn(24f * d, w - 24f * d)
+                      val targetY = h * (0.28f + Random.nextFloat() * 0.34f)
+                      val flight = 1.25f
+                      val gravity = 360f * d
+                      val ball = ElfSnowball(startX, startY, (targetX - startX) / flight, (targetY - startY - 0.5f * gravity * flight * flight) / flight, (5f + Random.nextFloat() * 2f) * d * e.size)
+                      ball.impactTime = flight
+                      elfBalls.add(ball)
                   }
 
                   private fun updateElves(dt: Float) {
-                      if (!elvesOn) { elves.clear(); elfBalls.clear(); elfSnowmen.clear(); return }
+                      if (!elvesOn) { elves.clear(); elfBalls.clear(); elfSnowmen.clear(); snowSplats.clear(); return }
                       if (elves.isEmpty()) {
                           elfCountdown -= dt
                           if (elfCountdown <= 0f) startElfVisit()
@@ -1773,17 +1877,22 @@ jobs:
                           b.vy += 360f * d * dt
                           b.x += b.vx * dt
                           b.y += b.vy * dt
-                          if (b.life > 3f || b.y < -20f || b.y > h) elfBalls.removeAt(i)
+                          if (b.life >= b.impactTime) {
+                              if (b.x in 0f..w.toFloat() && b.y in 0f..h.toFloat() && snowSplats.size < 10) snowSplats.add(SnowSplat(b.x, b.y, snowSplatSize))
+                              elfBalls.removeAt(i)
+                          } else if (b.life > 3f || b.y < -20f || b.y > h) elfBalls.removeAt(i)
                       }
+                      for (i in snowSplats.indices.reversed()) { snowSplats[i].life += dt; if (snowSplats[i].life >= 2f) snowSplats.removeAt(i) }
                       for (i in elfSnowmen.indices.reversed()) {
                           elfSnowmen[i].life += dt
                           if (elfSnowmen[i].life > 180f) elfSnowmen.removeAt(i)
                       }
                   }
                   private fun startYeti() {
-                      if (w == 0 || yetiState != 0) return
-                      yetiX = snowmanX.coerceIn(48f * d, w - 48f * d)
-                      yetiDir = 1f
+                      if (w == 0 || yetiState != 0 || !snowmanOn || collapsed || snowmanScale < 0.9f) return
+                      yetiRopeX = (w * (0.12f + Random.nextFloat() * 0.76f)).coerceIn(45f * d, w - 45f * d)
+                      yetiX = yetiRopeX
+                      yetiDir = if (snowmanX >= yetiX) 1f else -1f
                       yetiRopeY = 0f
                       yetiState = 1
                       yetiTimer = 0f
@@ -1803,6 +1912,8 @@ jobs:
                       updateElves(dt)
                       updateCableCar(dt)
                       updateDeer(dt)
+                      updateIcicles(dt)
+                      updateYetiPeek(dt)
                       beaconPhase += dt
                       updatePlowEffects(dt)
                       val rp = 80f * d
@@ -1974,13 +2085,13 @@ jobs:
                           if (santaOn && santaInterval > 0f && t - lastSantaEnd > santaInterval) startSanta()
                       } else {
                           santaTimer += dt
-                          santaX += santaDir * 235f * d * dt
+                          santaX += santaDir * santaSpeed * dt
                           if (santaDrops < santaTotal && santaTimer >= santaNextDrop) {
                               dropGift()
                               santaDrops++
                               santaNextDrop += 0.72f + Random.nextFloat() * 0.42f
                           }
-                          if (santaX > w + 110f * d) {
+                          if (santaX > w + 115f * d * santaScale) {
                               santaState = 0
                               lastSantaEnd = t
                           }
@@ -2042,18 +2153,30 @@ jobs:
                           when (yetiState) {
                               1 -> {
                                   yetiRopeY += climbSpeed * dt
-                                  val targetY = snowmanY - 4f * d
-                                  if (yetiRopeY >= targetY) { yetiRopeY = targetY; yetiState = 2; yetiTimer = 0f }
+                                  val targetY = h - pileAt(yetiRopeX) - 4f * d
+                                  if (yetiRopeY >= targetY) { yetiRopeY = targetY; yetiX = yetiRopeX; yetiState = 2; yetiTimer = 0f }
                               }
                               2 -> {
-                                  if (!yetiHit && yetiTimer >= 0.48f) {
-                                      yetiHit = true
-                                      if (!collapsed && snowmanScale > 0.3f) { collapsed = true; collapseP = 0f; collapseWait = 0f }
-                                      burst(sx, snowmanY - 25f * d)
-                                  }
-                                  if (yetiTimer >= 1.15f) { yetiState = 3; yetiTimer = 0f }
+                                  val dir = if (snowmanX >= yetiX) 1f else -1f
+                                  yetiDir = dir
+                                  yetiX += dir * climbSpeed * dt
+                                  if (abs(snowmanX - yetiX) < 38f * d) { yetiX = snowmanX - dir * 30f * d; yetiState = 3; yetiTimer = 0f }
                               }
                               3 -> {
+                                  if (!yetiHit && yetiTimer >= 0.48f) {
+                                      yetiHit = true
+                                      if (!collapsed && snowmanScale >= 0.9f) { collapsed = true; collapseP = 0f; collapseWait = 0f }
+                                      burst(sx, snowmanY - 25f * d)
+                                  }
+                                  if (yetiTimer >= 1.15f) { yetiState = 4; yetiTimer = 0f }
+                              }
+                              4 -> {
+                                  val dir = if (yetiRopeX >= yetiX) 1f else -1f
+                                  yetiDir = dir
+                                  yetiX += dir * climbSpeed * dt
+                                  if (abs(yetiRopeX - yetiX) < 24f * d) { yetiX = yetiRopeX; yetiState = 5; yetiTimer = 0f }
+                              }
+                              5 -> {
                                   yetiRopeY -= climbSpeed * dt
                                   if (yetiRopeY <= 18f * d) {
                                       yetiRopeY = 0f; yetiState = 0; lastYetiEnd = t
@@ -2816,6 +2939,9 @@ jobs:
                       drawPlow(c)
                       drawYeti(c)
                       drawElves(c)
+                      drawSnowSplats(c)
+                      drawYetiPeek(c)
+                      drawFrost(c)
                       paint.colorFilter = null
                   }
 
@@ -2842,10 +2968,10 @@ jobs:
                       val q = collapseP * collapseP
                       val sc = snowmanScale * snowmanSize
                       val sprite = snowmanPhoto
-                      if (!collapsed && sprite != null) {
+                      if (sprite != null) {
                           c.save()
-                          c.rotate(wobbleA.coerceIn(-25f, 25f), x, gy)
-                          if (abs(rollAngle) > 0.5f) c.rotate(rollAngle, x, gy - 36f * d * sc)
+                          c.rotate(if (collapsed) -75f * collapseP else wobbleA.coerceIn(-25f, 25f), x, gy)
+                          if (!collapsed && abs(rollAngle) > 0.5f) c.rotate(rollAngle, x, gy - 36f * d * sc)
                           c.scale(sc, sc, x, gy)
                           rect.set(x - 20f * d, gy - 68f * d, x + 20f * d, gy)
                           paint.color = Color.WHITE
@@ -2973,7 +3099,7 @@ jobs:
                       val ang = u / 6f * 57.2958f
 
                       c.save()
-                      val bounce = abs(sin(t * 16f)) * 1.6f * d
+                      val bounce = abs(sin(t * 24f)) * 0.48f * d
                       c.translate(plowX, gy - bounce)
                       c.scale(s * d * plowDir, s * d)
 
@@ -2999,6 +3125,10 @@ jobs:
                       paint.color = Color.argb(70, 0, 0, 0)
                       rect.set(-38f, -2f, 66f, 2f)
                       c.drawOval(rect, paint)
+                      paint.color = Color.argb(95, 255, 255, 255)
+                      rect.set(mc - 13f * d * s, gy - mh * 0.88f, mc + 5f * d * s, gy - mh * 0.46f)
+                      c.drawOval(rect, paint)
+                      paint.color = cSnow
 
                       // Image decoupee de la deneigeuse de reference
                       val photo = plowPhoto
@@ -3284,6 +3414,27 @@ jobs:
 
                   private fun drawSanta(c: Canvas) {
                       if (santaState == 0) return
+                      val frames = santaArrivalFrames
+                      if (frames.isNotEmpty()) {
+                          val progress = ((santaX + 110f * d * santaScale) / (w + 225f * d * santaScale)).coerceIn(0f, 1f)
+                          val frameIndex = when { progress < 0.2f -> 0; progress < 0.78f -> 1; else -> 2 }
+                          val sprite = frames.getOrNull(frameIndex) ?: frames.first()
+                          val targetW = 155f * d * santaScale
+                          val targetH = targetW * sprite.height / sprite.width
+                          val bob = sin(t * 7f) * 1.2f * d
+                          val lift = if (frameIndex == 2) (progress - 0.78f) * 30f * d else 0f
+                          c.save()
+                          c.translate(santaX, santaFeetY + bob - lift)
+                          c.scale(santaDir, 1f)
+                          rect.set(-targetW * 0.5f, -targetH, targetW * 0.5f, 0f)
+                          paint.colorFilter = lightFilter
+                          paint.color = Color.WHITE
+                          paint.alpha = 255
+                          c.drawBitmap(sprite, null, rect, paint)
+                          c.restore()
+                          paint.colorFilter = null
+                          return
+                      }
                       val u = d * santaScale
                       val bob = sin(t * 7f) * 1.5f * d
                       c.save()
@@ -3440,21 +3591,89 @@ jobs:
                       }
                   }
 
+                  private fun buildFrost() {
+                      frostBuiltW = w; frostBuiltH = h; frostBuiltScale = frostScale
+                      frostMotes.clear()
+                      if (w <= 0 || h <= 0) return
+                      val count = ((2f * (w + h)) / (10f * d)).toInt().coerceIn(120, 650)
+                      repeat(count) {
+                          val side = Random.nextInt(4)
+                          val x: Float; val y: Float
+                          when (side) {
+                              0 -> { x = Random.nextFloat() * w; y = Random.nextFloat() * 18f * d * frostScale }
+                              1 -> { x = Random.nextFloat() * w; y = h - Random.nextFloat() * 18f * d * frostScale }
+                              2 -> { x = Random.nextFloat() * 18f * d * frostScale; y = Random.nextFloat() * h }
+                              else -> { x = w - Random.nextFloat() * 18f * d * frostScale; y = Random.nextFloat() * h }
+                          }
+                          frostMotes.add(FrostMote(x, y, (0.7f + Random.nextFloat() * 2.8f) * d * frostScale, Random.nextInt(175, 256)))
+                      }
+                  }
+                  private fun eraseFrost(x: Float, y: Float) {
+                      if (!frostOn) return
+                      val r = 27f * d * frostScale
+                      for (i in frostMotes.lastIndex downTo 0) { val f = frostMotes[i]; val dx = f.x - x; val dy = f.y - y; if (dx * dx + dy * dy < r * r) frostMotes.removeAt(i) }
+                  }
+                  private fun drawFrost(c: Canvas) {
+                      if (!frostOn || frostOpacity <= 0f) return
+                      paint.style = Paint.Style.FILL
+                      for (f in frostMotes) { paint.color = Color.argb((f.shade * frostOpacity).toInt().coerceIn(0, 255), 220, 241, 255); c.drawCircle(f.x, f.y, f.radius, paint) }
+                  }
+                  private fun tapStalactite(x: Float, y: Float) {
+                      if (!stalactitesOn || (y > 115f * d && x > 32f * d && x < w - 32f * d)) return
+                      val ice = icicles.filter { it.state == 0 }.minByOrNull { abs(it.x * w - x) } ?: return
+                      if (abs(ice.x * w - x) < 70f * d || y < 70f * d) { ice.state = 1; ice.y = 0f; ice.vy = 0f }
+                  }
+                  private fun dropRandomIcicles(amount: Int) {
+                      if (stalactitesOn) icicles.filter { it.state == 0 }.shuffled().take(amount).forEach { it.state = 1; it.y = 0f; it.vy = 0f }
+                  }
+                  private fun updateIcicles(dt: Float) {
+                      for (ice in icicles) {
+                          if (ice.state == 1) {
+                              ice.vy += 1000f * d * dt; ice.y += ice.vy * dt
+                              val x = ice.x * w; val len = (18f + 44f * ice.length) * d * stalactiteScale
+                              if (snowmanOn && !collapsed && snowmanScale >= 0.9f && abs(x - snowmanX) < 36f * d * snowmanSize && ice.y + len >= snowmanY - 65f * d * snowmanSize) { collapsed = true; collapseP = 0f; collapseWait = 0f; burst(snowmanX, snowmanY - 24f * d); ice.state = 2; ice.timer = 0f }
+                              else if (ice.y > h - len) { ice.state = 2; ice.timer = 0f }
+                          } else if (ice.state == 2) { ice.timer += dt; if (ice.timer >= stalactiteRegenDelay) { ice.x = Random.nextFloat(); ice.length = 0.55f + Random.nextFloat() * 0.9f; ice.width = 0.45f + Random.nextFloat() * 0.7f; ice.state = 0; ice.y = 0f; ice.timer = 0f } }
+                      }
+                  }
+                  private fun updateYetiPeek(dt: Float) {
+                      if (!yetiPeekOn) { yetiPeekState = 0; yetiPeekBall = null; return }
+                      yetiPeekWait -= dt
+                      if (yetiPeekState == 0 && yetiPeekWait <= 0f && snowmanOn && !collapsed && snowmanScale >= 0.9f && yetiState == 0) { yetiPeekState = 1; yetiPeekSide = if (Random.nextBoolean()) 1f else -1f; yetiPeekY = h * (0.22f + Random.nextFloat() * 0.48f); yetiPeekTimer = 0f }
+                      if (yetiPeekState > 0) {
+                          yetiPeekTimer += dt
+                          if (yetiPeekState == 1 && yetiPeekTimer > 0.8f) {
+                              yetiPeekState = 2; yetiPeekTimer = 0f
+                              val fromX = if (yetiPeekSide < 0f) 30f * d else w - 30f * d; val toX = snowmanX; val toY = snowmanY - 42f * d
+                              val b = ElfSnowball(fromX, yetiPeekY + 28f * d, (toX - fromX) / 0.65f, (toY - (yetiPeekY + 28f * d)) / 0.65f, 4f * d); b.life = 0.65f; yetiPeekBall = b
+                          } else if (yetiPeekState == 2) { val b = yetiPeekBall; if (b != null) { b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; if (b.life <= 0f) { if (!collapsed && snowmanScale >= 0.9f) { collapsed = true; collapseP = 0f; collapseWait = 0f; burst(snowmanX, snowmanY - 25f * d) }; yetiPeekBall = null; yetiPeekState = 3; yetiPeekTimer = 0f } } }
+                          else if (yetiPeekState == 3 && yetiPeekTimer > 0.6f) { yetiPeekState = 0; yetiPeekWait = 25f + Random.nextFloat() * 45f }
+                      }
+                  }
+                  private fun drawYetiPeek(c: Canvas) {
+                      if (yetiPeekState == 0) return
+                      val sprite = yetiPhoto
+                      if (sprite != null) { val edge = 50f * d; val left = yetiPeekSide < 0f; c.save(); c.clipRect(if (left) 0f else w - edge, yetiPeekY - 40f * d, if (left) edge else w.toFloat(), yetiPeekY + 45f * d); val dst = RectF(if (left) -25f * d else w - 25f * d, yetiPeekY - 42f * d, if (left) 60f * d else w + 25f * d, yetiPeekY + 43f * d); c.drawBitmap(sprite, android.graphics.Rect(0, 0, sprite.width, (sprite.height * 0.39f).toInt()), dst, paint); c.restore() }
+                      val ball = yetiPeekBall; if (ball != null) { paint.color = Color.WHITE; c.drawCircle(ball.x, ball.y, ball.r, paint) }
+                  }
+
                   private fun drawStalactites(c: Canvas) {
                       if (!stalactitesOn || icicles.isEmpty()) return
                       val size = stalactiteScale
                       paint.style = Paint.Style.FILL
                       for (ice in icicles) {
+                          if (ice.state == 2) continue
                           val x = ice.x * w
                           val len = (18f + 44f * ice.length) * d * size
                           val half = (3f + 5f * ice.width) * d * size
                           val alpha = (255f * stalactiteOpacity).toInt().coerceIn(0, 255)
                           path.reset()
-                          path.moveTo(x - half, 0f)
-                          path.lineTo(x + half, 0f)
-                          path.lineTo(x + half * 0.55f, len * 0.58f)
-                          path.lineTo(x, len)
-                          path.lineTo(x - half * 0.6f, len * 0.55f)
+                          val top = if (ice.state == 1) ice.y else 0f
+                          path.moveTo(x - half, top)
+                          path.lineTo(x + half, top)
+                          path.lineTo(x + half * 0.55f, top + len * 0.58f)
+                          path.lineTo(x, top + len)
+                          path.lineTo(x - half * 0.6f, top + len * 0.55f)
                           path.close()
                           paint.color = Color.argb(alpha, 210, 235, 250)
                           c.drawPath(path, paint)
@@ -3502,6 +3721,21 @@ jobs:
                       for (deer in deerActors) {
                           val ground = h - 4f * d - pileAt(deer.x)
                           val s = deer.scale * d
+                          val moving = deer.walker && !deer.grazing
+                          val lookingAtViewer = !moving && deer.phase % 18f > 16.4f
+                          val frameIndex = if (deerFrames.isEmpty()) 0 else if (moving) ((deer.step * 5f).toInt() % 6).coerceIn(0, 5) else if (lookingAtViewer) 6 else if (deer.grazing) 2 else 4
+                          val sprite = deerFrames.getOrNull(frameIndex)
+                          if (sprite != null) {
+                              c.save()
+                              c.translate(deer.x, ground)
+                              c.scale(s * deer.direction, s)
+                              rect.set(-38f, -72f, 42f, 0f)
+                              paint.color = Color.WHITE
+                              paint.alpha = 255
+                              c.drawBitmap(sprite, null, rect, paint)
+                              c.restore()
+                              continue
+                          }
                           val breath = 1f + 0.018f * sin(deer.phase * 2.1f)
                           val headTurn = 5f * sin(deer.phase * 0.8f)
                           c.save()
@@ -3600,6 +3834,23 @@ jobs:
                       c.drawCircle(ex, ey, 5.8f, paint)
                   }
 
+                  private fun drawSnowSplats(c: Canvas) {
+                      if (snowSplats.isEmpty() || snowSplatFrames.isEmpty()) return
+                      paint.colorFilter = null
+                      paint.color = Color.WHITE
+                      paint.style = Paint.Style.FILL
+                      for (splat in snowSplats) {
+                          val frame = ((splat.life / 0.075f).toInt()).coerceIn(0, snowSplatFrames.lastIndex)
+                          val bitmap = snowSplatFrames[frame]
+                          val targetH = 64f * d * splat.size
+                          val targetW = targetH * bitmap.width / bitmap.height
+                          paint.alpha = if (splat.life > 1.35f) ((2f - splat.life) / 0.65f * 255f).toInt().coerceIn(0, 255) else 255
+                          rect.set(splat.x - targetW * 0.5f, splat.y - targetH * 0.5f, splat.x + targetW * 0.5f, splat.y + targetH * 0.5f)
+                          c.drawBitmap(bitmap, null, rect, paint)
+                      }
+                      paint.alpha = 255
+                  }
+
                   private fun drawElves(c: Canvas) {
                       paint.colorFilter = null
                       paint.style = Paint.Style.FILL
@@ -3694,13 +3945,13 @@ jobs:
 
                   private fun drawYeti(c: Canvas) {
                       if (yetiState == 0) return
-                      if (yetiState in 1..3) { drawYetiOnRope(c); return }
+                      if (yetiState == 1 || yetiState == 5) { drawYetiOnRope(c); return }
                       if (yetiState == 0) return
                       val sprite = yetiPhoto
                       if (sprite != null) {
                           val ys = yetiScale
                           val gy = h - 4f * d - pileAt(yetiX)
-                          val running = yetiState == 1 || yetiState == 4
+                          val running = yetiState == 2 || yetiState == 4
                           val legPh = if (running) t * 16f else 0f
                           val bob = if (running) abs(sin(legPh)) * 2.5f else if (yetiState == 3) abs(sin(t * 10f)) * 3f else 0f
                           c.save()
@@ -3720,7 +3971,7 @@ jobs:
                       }
                       val ys = yetiScale
                       val gy = h - 4f * d - pileAt(yetiX)
-                      val running = yetiState == 1 || yetiState == 4
+                      val running = yetiState == 2 || yetiState == 4
                       val legPh = if (running) t * 16f else 0f
                       val bob = if (running) abs(sin(legPh)) * 2.5f
                       else if (yetiState == 3) abs(sin(t * 10f)) * 3f else 0f
