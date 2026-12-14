@@ -34,8 +34,6 @@ jobs:
 
           asset=../workflow-assets/elf.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/elf.png; [ -f "$asset" ] || asset=../elf.png; cp "$asset" app/src/main/res/drawable-nodpi/elf.png
 
-          asset=../workflow-assets/santa.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/santa.png; [ -f "$asset" ] || asset=../santa.png; cp "$asset" app/src/main/res/drawable-nodpi/santa.png
-
           asset=../workflow-assets/yeti.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/yeti.png; [ -f "$asset" ] || asset=../yeti.png; cp "$asset" app/src/main/res/drawable-nodpi/yeti.png
 
           asset=../workflow-assets/snowman.png; [ -f "$asset" ] || asset=../.github/workflows/workflow-assets/snowman.png; [ -f "$asset" ] || asset=../snowman.png; cp "$asset" app/src/main/res/drawable-nodpi/snowman.png
@@ -685,7 +683,7 @@ jobs:
                   note(cElves, "Les lutins arrivent au bas de l’écran pour lancer des boules ou construire un petit bonhomme de neige.")
                   // Pere Noel
                   val cSanta = card(col, "Le Père Noël")
-                  settingImage(cSanta, R.drawable.santa)
+                  settingImage(cSanta, R.drawable.arrival_1)
                   toggle(cSanta, "Père Noël activé", "santa_on", true)
                   slider(cSanta, "Fréquence de passage", "santa_freq", 1, 3) {
                       when (it) {
@@ -1148,9 +1146,6 @@ jobs:
                   }
                   private val elfPhoto: Bitmap? by lazy {
                       try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, R.drawable.elf) } catch (e: Throwable) { null }
-                  }
-                  private val santaPhoto: Bitmap? by lazy {
-                      try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, R.drawable.santa) } catch (e: Throwable) { null }
                   }
                   private var plowing = false
                   private var plowX = 0f
@@ -3554,9 +3549,9 @@ jobs:
                           }
                       }
                   }                  private fun tapStalactite(x: Float, y: Float) {
-                      if (!stalactitesOn || (y > 115f * d && x > 32f * d && x < w - 32f * d)) return
+                      if (!stalactitesOn || y > 115f * d || x < 40f * d || x > w - 40f * d) return
                       val ice = icicles.filter { it.state == 0 }.minByOrNull { abs(it.x * w - x) } ?: return
-                      if (abs(ice.x * w - x) < 70f * d || y < 70f * d) { ice.state = 1; ice.y = 0f; ice.vy = 0f }
+                      if (abs(ice.x * w - x) < 40f * d) { ice.state = 1; ice.y = 0f; ice.vy = 0f }
                   }
                   private fun dropRandomIcicles(amount: Int) {
                       if (stalactitesOn) icicles.filter { it.state == 0 }.shuffled().take(amount).forEach { it.state = 1; it.y = 0f; it.vy = 0f }
