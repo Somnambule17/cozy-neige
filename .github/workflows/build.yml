@@ -347,7 +347,8 @@ jobs:
               }
 
               private fun slider(
-                  card: LinearLayout, title: String, key: String, def: Int, maxV: Int, fmt: (Int) -> String
+                  card: LinearLayout, title: String, key: String, def: Int, maxV: Int,
+                  onChanged: (() -> Unit)? = null, fmt: (Int) -> String
               ) {
                   val sp = getSharedPreferences("cozy", MODE_PRIVATE)
                   val label = TextView(this)
@@ -364,6 +365,7 @@ jobs:
                       override fun onProgressChanged(bar: SeekBar?, p: Int, fromUser: Boolean) {
                           label.text = title + " : " + fmt(p)
                           sp.edit().putInt(key, p).apply()
+                          if (fromUser) onChanged?.invoke()
                       }
 
                       override fun onStartTrackingTouch(bar: SeekBar?) {}
@@ -546,6 +548,147 @@ jobs:
                   saveAndRefresh()
               }
 
+              private fun parseDisabledSlots(raw: String): HashSet<Int> {
+                  val set = HashSet<Int>()
+                  for (part in raw.split(",")) {
+                      val idx = part.trim().toIntOrNull()
+                      if (idx != null && idx >= 0) set.add(idx)
+                  }
+                  return set
+              }
+
+              private fun multiLedgeSchema(card: LinearLayout): () -> Unit {
+                  val sp = getSharedPreferences("cozy", MODE_PRIVATE)
+                  val header = TextView(this)
+                  header.text = "📱 Schéma de ton écran d'accueil"
+                  header.textSize = 15f
+                  header.setTextColor(cGold)
+                  header.setTypeface(null, Typeface.BOLD)
+                  card.addView(header, lp(12, 2))
+
+                  note(card, "Coche uniquement les cases où se trouvent tes applications pour que la neige ne s'y dépose pas sur du vide :")
+
+                  val actionRow = LinearLayout(this)
+                  actionRow.orientation = LinearLayout.HORIZONTAL
+                  val btnAll = Button(this)
+                  btnAll.text = "✓ Tout cocher"
+                  btnAll.isAllCaps = false
+                  btnAll.textSize = 12f
+                  btnAll.setTextColor(Color.WHITE)
+                  btnAll.background = shape(cGreen, 14, Color.TRANSPARENT, 0)
+                  btnAll.stateListAnimator = null
+                  btnAll.setPadding(dp(10), dp(6), dp(10), dp(6))
+
+                  val btnNone = Button(this)
+                  btnNone.text = "✕ Tout décocher"
+                  btnNone.isAllCaps = false
+                  btnNone.textSize = 12f
+                  btnNone.setTextColor(Color.WHITE)
+                  btnNone.background = shape(Color.parseColor("#455A64"), 14, Color.TRANSPARENT, 0)
+                  btnNone.stateListAnimator = null
+                  btnNone.setPadding(dp(10), dp(6), dp(10), dp(6))
+
+                  val pAll = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                  pAll.setMargins(dp(2), dp(4), dp(4), dp(4))
+                  val pNone = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                  pNone.setMargins(dp(4), dp(4), dp(2), dp(4))
+                  actionRow.addView(btnAll, pAll)
+                  actionRow.addView(btnNone, pNone)
+                  card.addView(actionRow, lp(2, 4))
+
+                  val box = LinearLayout(this)
+                  box.orientation = LinearLayout.VERTICAL
+                  box.background = shape(Color.parseColor("#18000000"), 16, Color.parseColor("#44FFFFFF"), 1)
+                  box.setPadding(dp(10), dp(10), dp(10), dp(10))
+                  card.addView(box, lp(2, 6))
+
+                  lateinit var rebuild: () -> Unit
+                  rebuild = {
+                      box.removeAllViews()
+                      val cols = 3 + sp.getInt("grid_cols", 1)
+                      val rows = 3 + sp.getInt("grid_rows", 3)
+                      val dockN = sp.getInt("dock_n", 4)
+                      val total = cols * rows + dockN
+                      val disabled = parseDisabledSlots(sp.getString("ledge_disabled", "") ?: "")
+
+                      fun saveDisabled() {
+                          val clean = disabled.filter { it in 0 until total }.sorted()
+                          sp.edit().putString("ledge_disabled", clean.joinToString(",")).apply()
+                      }
+
+                      fun makeSlot(idx: Int, isDock: Boolean): Button {
+                          val b = Button(this)
+                          b.isAllCaps = false
+                          b.textSize = 13f
+                          b.stateListAnimator = null
+                          b.setPadding(dp(2), dp(6), dp(2), dp(6))
+                          fun paintSlot() {
+                              val active = !disabled.contains(idx)
+                              b.text = if (active) (if (isDock) "❄ Dock" else "❄") else "·"
+                              b.setTextColor(if (active) Color.parseColor("#E0FFF8") else Color.parseColor("#88B0C4"))
+                              b.background = shape(
+                                  if (active) Color.parseColor("#384DD0E1") else Color.parseColor("#14FFFFFF"),
+                                  10,
+                                  if (active) Color.parseColor("#6EE7B7") else Color.parseColor("#33FFFFFF"),
+                                  1
+                              )
+                          }
+                          paintSlot()
+                          b.setOnClickListener {
+                              if (disabled.contains(idx)) disabled.remove(idx) else disabled.add(idx)
+                              saveDisabled()
+                              paintSlot()
+                          }
+                          return b
+                      }
+
+                      for (r in 0 until rows) {
+                          val rowView = LinearLayout(this)
+                          rowView.orientation = LinearLayout.HORIZONTAL
+                          for (c in 0 until cols) {
+                              val idx = r * cols + c
+                              val p = LinearLayout.LayoutParams(0, dp(34), 1f)
+                              p.setMargins(dp(3), dp(3), dp(3), dp(3))
+                              rowView.addView(makeSlot(idx, false), p)
+                          }
+                          box.addView(rowView, lp(0, 0))
+                      }
+
+                      if (dockN > 0) {
+                          val div = View(this)
+                          div.setBackgroundColor(Color.parseColor("#44FFFFFF"))
+                          box.addView(div, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                              setMargins(dp(6), dp(8), dp(6), dp(6))
+                          })
+                          val dockRow = LinearLayout(this)
+                          dockRow.orientation = LinearLayout.HORIZONTAL
+                          for (k in 0 until dockN) {
+                              val idx = cols * rows + k
+                              val p = LinearLayout.LayoutParams(0, dp(36), 1f)
+                              p.setMargins(dp(3), dp(2), dp(3), dp(2))
+                              dockRow.addView(makeSlot(idx, true), p)
+                          }
+                          box.addView(dockRow, lp(0, 0))
+                      }
+                  }
+
+                  btnAll.setOnClickListener {
+                      sp.edit().putString("ledge_disabled", "").apply()
+                      rebuild()
+                  }
+                  btnNone.setOnClickListener {
+                      val cols = 3 + sp.getInt("grid_cols", 1)
+                      val rows = 3 + sp.getInt("grid_rows", 3)
+                      val dockN = sp.getInt("dock_n", 4)
+                      val all = (0 until (cols * rows + dockN)).joinToString(",")
+                      sp.edit().putString("ledge_disabled", all).apply()
+                      rebuild()
+                  }
+
+                  rebuild()
+                  return rebuild
+              }
+
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   val sp = getSharedPreferences("cozy", MODE_PRIVATE)
@@ -681,16 +824,17 @@ jobs:
                   calib.setTextColor(cGold)
                   calib.setTypeface(null, Typeface.BOLD)
                   cIcons.addView(calib, lp(14, 2))
+                  val rebuildLedgeSchema = multiLedgeSchema(cIcons)
                   toggle(cIcons, "Afficher la grille de repérage (rectangles roses)", "grid_show", false)
-                  slider(cIcons, "Colonnes", "grid_cols", 1, 3) { (3 + it).toString() }
-                  slider(cIcons, "Lignes", "grid_rows", 3, 6) { (3 + it).toString() }
+                  slider(cIcons, "Colonnes", "grid_cols", 1, 3, { rebuildLedgeSchema() }) { (3 + it).toString() }
+                  slider(cIcons, "Lignes", "grid_rows", 3, 6, { rebuildLedgeSchema() }) { (3 + it).toString() }
                   slider(cIcons, "Marge en haut", "grid_top", 8, 30) { "$it %" }
                   slider(cIcons, "Marge en bas (au-dessus du dock)", "grid_bottom", 18, 35) { "$it %" }
                   slider(cIcons, "Position horizontale", "grid_x", 50, 100) { ((it - 50) * 0.4f).toInt().toString() + "%" }
                   slider(cIcons, "Position verticale", "grid_y", 50, 100) { ((it - 50) * 0.4f).toInt().toString() + "%" }
                   slider(cIcons, "Taille des icônes", "icon_size", 16, 44) { (36 + it).toString() + " dp" }
                   slider(cIcons, "Réglage fin vertical", "icon_fine", 20, 40) { (it - 20).toString() + " dp" }
-                  slider(cIcons, "Icônes dans le dock", "dock_n", 4, 6) { if (it == 0) "aucune" else it.toString() }
+                  slider(cIcons, "Icônes dans le dock", "dock_n", 4, 6, { rebuildLedgeSchema() }) { if (it == 0) "aucune" else it.toString() }
                   slider(cIcons, "Hauteur du dock", "dock_pos", 7, 15) { "$it %" }
                   note(
                       cIcons,
@@ -714,6 +858,7 @@ jobs:
                   slider(cPlow, "Taille du chasse-neige", "size_plow", 50, 100) { (50 + it).toString() + " %" }
                   slider(cPlow, "Hauteur du sautillement", "plow_bounce", 20, 100) { "$it %" }
                   toggle(cPlow, "Neige soulevée derrière le chasse-neige", "plow_wake", true)
+                  toggle(cPlow, "Faire tout le tour de l'écran", "plow_loop", false)
 
                   button(cPlow, "Le faire passer maintenant", cGreen) {
                       sp.edit().putLong("call_plow", System.currentTimeMillis()).apply()
@@ -790,6 +935,7 @@ jobs:
                   val cTilt = card(col, "📱 Inclinaison du téléphone")
                   toggle(cTilt, "La neige du sol glisse dans le coin", "tilt_snow", true)
                   toggle(cTilt, "Le bonhomme de neige roule dans le coin", "tilt_man", true)
+                  toggle(cTilt, "La neige des icônes glisse en poudreuse", "tilt_ledge", true)
                   slider(cTilt, "Sensibilité à l'inclinaison", "tilt_sens", 50, 100) { "$it %" }
                   note(
                       cTilt,
@@ -903,7 +1049,9 @@ jobs:
           import android.view.SurfaceHolder
           import java.io.File
           import java.util.Calendar
+          import kotlin.math.PI
           import kotlin.math.abs
+          import kotlin.math.atan2
           import kotlin.math.cos
           import kotlin.math.max
           import kotlin.math.min
@@ -917,7 +1065,10 @@ jobs:
               var pvy: Float = 0f
           }
 
-          class Chunk(var x: Float, var y: Float, var vx: Float, var vy: Float, var r: Float)
+          class Chunk(
+              var x: Float, var y: Float, var vx: Float, var vy: Float, var r: Float,
+              var powder: Boolean = false, var alpha: Float = 1f, var wisp: Float = 1.6f, var phase: Float = 0f
+          )
 
           class Shoot(
               var x: Float, var y: Float, var ux: Float, var uy: Float,
@@ -972,6 +1123,14 @@ jobs:
               var x: Float, var y: Float, var maxR: Float,
               var life: Float, var maxLife: Float
           )
+
+          class SantaDust(
+              var x: Float, var y: Float, var vx: Float, var vy: Float,
+              var r: Float, var maxLife: Float, var phase: Float,
+              var star: Boolean, var hue: Int
+          ) {
+              var life: Float = 0f
+          }
 
           class Icicle(
               var x: Float, var length: Float, var width: Float,
@@ -1094,10 +1253,14 @@ jobs:
                   private val puffs = ArrayList<Puff>()
                   private var puffAcc = 0f
                   private val gifts = ArrayList<Gift>()
+                  private val santaDust = ArrayList<SantaDust>()
+                  private var santaDustAcc = 0f
                   private val santaScale = 1.2f
                   private var santaState = 0
                   private var santaX = 0f
                   private var santaFeetY = 0f
+                  private var santaBaseY = 0f
+                  private var santaPitch = 0f
                   private var santaTimer = 0f
                   private var santaDrops = 0
                   private var santaTotal = 3
@@ -1126,6 +1289,7 @@ jobs:
                   private var snowmanOn = true
                   private var tiltSnowOn = true
                   private var tiltManOn = true
+                  private var tiltLedgeOn = true
                   private var tiltThr = 0.275f
                   private var tiltRaw = 0f
                   private var tilt = 0f
@@ -1177,6 +1341,8 @@ jobs:
                   private var gridShow = false
                   private var ledge = FloatArray(0)
                   private var ledgeRate = FloatArray(0)
+                  private var ledgeSlide = FloatArray(0)
+                  private val ledgeDisabled = HashSet<Int>()
                   private val chunks = ArrayList<Chunk>()
                   private val pos = FloatArray(2)
                   private var yetiOn = true
@@ -1258,6 +1424,11 @@ jobs:
                   private var plowing = false
                   private var plowX = 0f
                   private var plowDir = 1f
+                  private var plowLoop = false
+                  private var plowEdge = 0
+                  private var plowY = 0f
+                  private var plowAngle = 0f
+                  private var plowTargetAngle = 0f
                   private var plowStartX = 0f
                   private var plowRatio = 0f
                   private var lastPlowEnd = 0f
@@ -1547,6 +1718,8 @@ jobs:
                       }
                       tiltSnowOn = sp.getBoolean("tilt_snow", true)
                       tiltManOn = sp.getBoolean("tilt_man", true)
+                      tiltLedgeOn = sp.getBoolean("tilt_ledge", true)
+                      plowLoop = sp.getBoolean("plow_loop", false)
                       tiltThr = 0.45f - 0.35f * sp.getInt("tilt_sens", 50) / 100f
                       maxPileH = h * (0.02f + 0.10f * sp.getInt("maxpile", 40) / 100f)
                       ledgeF = 0.2f + 1.6f * sp.getInt("ledge_rate", 50) / 100f
@@ -1588,6 +1761,13 @@ jobs:
                       if (ledge.size != cnt) {
                           ledge = FloatArray(cnt)
                           ledgeRate = FloatArray(cnt) { 0.5f + Random.nextFloat() }
+                          ledgeSlide = FloatArray(cnt)
+                      }
+                      ledgeDisabled.clear()
+                      val rawDisabled = sp.getString("ledge_disabled", "") ?: ""
+                      for (part in rawDisabled.split(",")) {
+                          val idx = part.trim().toIntOrNull()
+                          if (idx != null && idx >= 0) ledgeDisabled.add(idx)
                       }
                       val pc = sp.getInt("plowcolor", 0).coerceIn(0, bodyColors.size - 1)
                       cBody = bodyColors[pc]
@@ -1826,8 +2006,12 @@ jobs:
                   private fun startPlow() {
                       val off = 145f * d * plowS()
                       plowing = true
+                      plowEdge = 0
+                      plowAngle = 0f
+                      plowTargetAngle = 0f
                       plowDir = if (Random.nextBoolean()) 1f else -1f
                       plowX = if (plowDir > 0f) -off else w + off
+                      plowY = h - 2f * d
                       plowStartX = plowX
                       plowRatio = (avgPile() / maxPileH).coerceIn(0.2f, 1f)
                   }
@@ -1891,13 +2075,24 @@ jobs:
                   private fun startSanta() {
                       if (w == 0 || santaState != 0) return
                       santaDir = 1f
-                      santaX = -110f * d * santaScale
-                      santaFeetY = (h * santaHeightRatio).coerceIn(80f * d, (h - 12f * d).coerceAtLeast(80f * d))
+                      santaX = -135f * d * santaScale
+                      santaBaseY = (h * santaHeightRatio).coerceIn(85f * d, (h - 40f * d).coerceAtLeast(85f * d))
+                      santaFeetY = santaBaseY
+                      santaPitch = 0f
                       santaState = 1
                       santaTimer = 0f
                       santaDrops = 0
                       santaTotal = santaGiftCount
                       santaNextDrop = 1.15f
+                  }
+
+                  private fun santaWaveAt(xPos: Float): FloatArray {
+                      val waveFreq = (PI.toFloat() * 2.5f) / max(320f, w.toFloat())
+                      val waveAmp = 22f * d
+                      val phase = xPos * waveFreq + t * 1.45f
+                      val y = santaBaseY + sin(phase) * waveAmp + cos(phase * 0.5f) * 6f * d
+                      val dyDx = cos(phase) * waveAmp * waveFreq - sin(phase * 0.5f) * 3f * d * waveFreq
+                      return floatArrayOf(y, atan2(dyDx, 1f))
                   }
 
                   private fun dropGift() {
@@ -1919,12 +2114,19 @@ jobs:
                       val offsetX = if (Random.nextFloat() < 0.6f) 8f + Random.nextFloat() * 22f
                       else 32f + Random.nextFloat() * 8f
                       val big = Random.nextFloat() < 0.25f
+                      val rad = plowAngle * 0.017453292f
+                      val cosA = cos(rad)
+                      val sinA = sin(rad)
+                      val lx = -plowDir * offsetX * d * sS
+                      val ly = -(1f + Random.nextFloat() * 6f) * d * sS
+                      val vxl = -plowDir * (plowSpeed * 0.25f + Random.nextFloat() * 140f * d)
+                      val vyl = -(90f + Random.nextFloat() * 260f) * d
                       puffs.add(
                           Puff(
-                              plowX - plowDir * offsetX * d * sS,
-                              h - 3f * d - Random.nextFloat() * 6f * d * sS,
-                              -plowDir * (plowSpeed * 0.25f + Random.nextFloat() * 140f * d),
-                              -(90f + Random.nextFloat() * 260f) * d,
+                              plowX + lx * cosA - ly * sinA,
+                              plowY + lx * sinA + ly * cosA,
+                              vxl * cosA - vyl * sinA,
+                              vxl * sinA + vyl * cosA,
                               0.7f + Random.nextFloat() * 0.7f,
                               (if (big) 4f + Random.nextFloat() * 3f else 1.2f + Random.nextFloat() * 2f) * d,
                               big
@@ -2095,7 +2297,7 @@ jobs:
                       }
 
                       // Inclinaison du telephone : la gravite fait glisser la neige et rouler le bonhomme
-                      val tgt = if (tiltSnowOn || tiltManOn) tiltRaw else 0f
+                      val tgt = if (tiltSnowOn || tiltManOn || tiltLedgeOn) tiltRaw else 0f
                       tilt += (tgt - tilt) * min(1f, 8f * dt)
                       val homeX = w * 0.22f
                       if (snowmanX == 0f) snowmanX = homeX
@@ -2206,12 +2408,52 @@ jobs:
                           if (sh.life >= sh.maxLife) shoots.removeAt(i)
                       }
 
-                      // Neige qui s'accumule sur les icones, puis tombe sur les cotes
+                      // Neige sur les icones + glissade fluide en poudreuse quand on incline le telephone
+                      val tiltLedgeThr = max(0.08f, tiltThr * 0.55f)
+                      val tiltSliding = tiltLedgeOn && abs(tilt) > tiltLedgeThr
+                      val slideDir = if (tilt >= 0f) 1f else -1f
+                      val slidePower = min(1.6f, abs(tilt) * 1.45f)
                       if (ledgeOn && !lockOnly) {
                           val cap = 9f * d
                           val rate = 0.035f * d * ledgeF * densityF
+                          val hw = iconSize * 0.5f * 0.95f
                           for (i in ledge.indices) {
+                              if (ledgeDisabled.contains(i)) {
+                                  ledge[i] = 0f
+                                  if (i < ledgeSlide.size) ledgeSlide[i] = 0f
+                                  continue
+                              }
                               ledge[i] += rate * ledgeRate[i] * dt
+                              if (tiltSliding && ledge[i] > 0.5f * d) {
+                                  if (i < ledgeSlide.size) {
+                                      ledgeSlide[i] = (ledgeSlide[i] + (slideDir - ledgeSlide[i]) * min(1f, 5.5f * dt)).coerceIn(-1f, 1f)
+                                  }
+                                  val drain = (3.8f + 4.8f * slidePower) * d * dt
+                                  val taken = min(ledge[i], drain)
+                                  ledge[i] -= taken
+                                  if (chunks.size < 460 && Random.nextFloat() < min(0.95f, dt * (28f + 26f * slidePower))) {
+                                      ledgePos(i)
+                                      val emitCount = if (slidePower > 0.85f) 2 else 1
+                                      for (q in 0 until emitCount) {
+                                          val offsetFrac = 0.25f + 0.7f * Random.nextFloat()
+                                          chunks.add(
+                                              Chunk(
+                                                  pos[0] + slideDir * hw * offsetFrac + (Random.nextFloat() - 0.5f) * 4f * d,
+                                                  pos[1] - Random.nextFloat() * taken * 0.9f,
+                                                  slideDir * (35f + Random.nextFloat() * 85f * slidePower) * d,
+                                                  (-12f + Random.nextFloat() * 30f) * d,
+                                                  (1.1f + Random.nextFloat() * 2.1f) * d,
+                                                  true,
+                                                  0.55f + Random.nextFloat() * 0.4f,
+                                                  1.3f + Random.nextFloat() * 1.1f,
+                                                  Random.nextFloat() * 6.283f
+                                              )
+                                          )
+                                      }
+                                  }
+                              } else if (i < ledgeSlide.size) {
+                                  ledgeSlide[i] *= (1f - 4.5f * dt).coerceAtLeast(0f)
+                              }
                               if (ledge[i] >= cap) {
                                   avalanche(i)
                                   ledge[i] = cap * 0.15f
@@ -2221,38 +2463,82 @@ jobs:
                       }
                       for (i in chunks.indices.reversed()) {
                           val ck = chunks[i]
-                          ck.vy += 900f * d * dt
-                          ck.vx *= (1f - 0.8f * dt).coerceAtLeast(0f)
-                          ck.x += ck.vx * dt
-                          ck.y += ck.vy * dt
+                          if (ck.powder) {
+                              ck.vy += 420f * d * dt
+                              val swirl = sin(t * 7f + ck.phase) * 34f * d
+                              ck.vx = ck.vx * (1f - 1.35f * dt).coerceAtLeast(0f) + (swirl + tilt * 130f * d) * dt
+                              ck.x = (ck.x + ck.vx * dt).coerceIn(-20f * d, w + 20f * d)
+                              ck.y += ck.vy * dt
+                          } else {
+                              ck.vy += 900f * d * dt
+                              ck.vx *= (1f - 0.8f * dt).coerceAtLeast(0f)
+                              ck.x += ck.vx * dt
+                              ck.y += ck.vy * dt
+                          }
                           val col = (ck.x / colW).toInt().coerceIn(0, pile.size - 1)
                           if (ck.y >= h - 4f * d - pile[col]) {
-                              addToPile(col, ck.r * 0.25f * accF)
+                              addToPile(col, ck.r * (if (ck.powder) 0.2f else 0.25f) * accF)
                               chunks.removeAt(i)
                           }
                       }
 
-                  // Pere Noel : il descend en rappel, depose des cadeaux, puis remonte
+                      // Pere Noel en vagues fluides avec fine poussiere d'etoiles brillante
                       if (santaState == 0) {
                           if (santaOn && santaInterval > 0f && t - lastSantaEnd > santaInterval) startSanta()
                       } else {
                           santaTimer += dt
                           santaX += santaDir * santaSpeed * dt
+                          val wave = santaWaveAt(santaX)
+                          santaFeetY = wave[0]
+                          santaPitch = wave[1]
+                          val uS = d * santaScale
+                          val rot = santaPitch * santaDir * 0.85f
+                          val cosR = cos(rot)
+                          val sinR = sin(rot)
+                          santaDustAcc += 135f * dt
+                          while (santaDustAcc >= 1f) {
+                              santaDustAcc -= 1f
+                              if (santaDust.size < 280) {
+                                  val lx = -santaDir * (33f + Random.nextFloat() * 13f) * uS
+                                  val ly = -(1f + Random.nextFloat() * 16f) * uS
+                                  santaDust.add(
+                                      SantaDust(
+                                          santaX + lx * cosR - ly * sinR,
+                                          santaFeetY + lx * sinR + ly * cosR,
+                                          -santaDir * (8f + Random.nextFloat() * 34f) * d,
+                                          (-16f + Random.nextFloat() * 34f) * d,
+                                          (0.45f + Random.nextFloat() * 0.95f) * d,
+                                          0.9f + Random.nextFloat() * 1.15f,
+                                          Random.nextFloat() * 6.283f,
+                                          Random.nextFloat() < 0.24f,
+                                          Random.nextInt(3)
+                                      )
+                                  )
+                              }
+                          }
                           if (santaDrops < santaTotal && santaTimer >= santaNextDrop) {
                               dropGift()
                               santaDrops++
                               santaNextDrop += 0.72f + Random.nextFloat() * 0.42f
                           }
-                          if (santaX > w + 115f * d * santaScale) {
+                          if (santaX > w + 150f * d * santaScale) {
                               santaState = 0
                               lastSantaEnd = t
                           }
+                      }
+                      for (i in santaDust.indices.reversed()) {
+                          val sp = santaDust[i]
+                          sp.life += dt
+                          sp.vx *= (1f - 1.2f * dt).coerceAtLeast(0f)
+                          sp.vy = sp.vy * (1f - 1.1f * dt).coerceAtLeast(0f) + sin(t * 4.5f + sp.phase) * 10f * d * dt
+                          sp.x += sp.vx * dt
+                          sp.y += sp.vy * dt
+                          if (sp.life >= sp.maxLife) santaDust.removeAt(i)
                       }
                       for (i in gifts.indices.reversed()) {
                           val g = gifts[i]
                           val ground = h - 4f * d - pileAt(g.x)
                           if (g.pushed) {
-                              // x et y sont pilotes par le chasse-neige
                           } else if (!g.landed) {
                               g.vy += 1500f * d * dt
                               g.y += g.vy * dt
@@ -2294,7 +2580,7 @@ jobs:
                           if (p.life >= p.maxLife || p.y > h) puffs.removeAt(i)
                       }
 
-                      // Le Yeti descend uniquement si le bonhomme est debout, et jamais pile au-dessus de lui.
+                      // Le Yeti descend uniquement si le bonhomme est debout, puis le pousse avec son bras.
                       if (yetiState == 0) {
                           if (yetiOn && yetiInterval > 0f && isSnowmanStanding() &&
                               t - lastYetiEnd > yetiInterval
@@ -2325,9 +2611,22 @@ jobs:
                                   }
                               }
                               3 -> {
-                                  if (!yetiHit && yetiTimer >= 0.48f) {
+                                  if (!yetiHit && yetiTimer >= 0.42f) {
                                       yetiHit = true
                                       if (isSnowmanStanding()) { collapseSnowman() }
+                                      for (k in 0 until 14) {
+                                          puffs.add(
+                                              Puff(
+                                                  snowmanX + (Random.nextFloat() - 0.5f) * 18f * d,
+                                                  snowmanY - (18f + Random.nextFloat() * 24f) * d,
+                                                  yetiDir * (75f + Random.nextFloat() * 145f) * d,
+                                                  -(60f + Random.nextFloat() * 140f) * d,
+                                                  0.55f + Random.nextFloat() * 0.45f,
+                                                  (1.8f + Random.nextFloat() * 2.5f) * d,
+                                                  k % 4 == 0
+                                              )
+                                          )
+                                      }
                                       burst(sx, snowmanY - 25f * d)
                                   }
                                   if (yetiTimer >= 1.15f) { yetiState = 4; yetiTimer = 0f }
@@ -2346,76 +2645,134 @@ jobs:
                               }
                           }
                       }
-                      // Chasse-neige : il passe selon la frequence choisie, ou sur appui en bas de l'ecran
+                      // Chasse-neige (avec tour complet des 4 bords de l'ecran en option)
                       if (!plowing && plowInterval > 0f && avgPile() > 2f * d && t - lastPlowEnd > plowInterval) {
                           startPlow()
                       }
                       if (plowing) {
-                          val off = 145f * d * plowS()
-                          plowX += plowDir * plowSpeed * dt
-                          plowMotion += plowDir * plowSpeed * dt / (d * max(0.35f, plowS())) * 0.08f
-                          val front = plowX + plowDir * 90f * d * plowS()
-                          val rear = plowX - plowDir * 50f * d * plowS()
-                          val lo = min(front, rear)
-                          val hi = max(front, rear)
                           val sS = plowS()
-                          val frontRel = 90f * d * sS
-                          val prog = (abs(plowX - plowStartX) / (w + 2f * off)).coerceIn(0f, 1f)
-                          moundH = (6f + 62f * plowRatio * prog) * d * sS
-                          for (g in gifts) {
-                              val rel = (g.x - plowX) * plowDir
-                              if (!g.pushed && g.landed && rel < frontRel + g.size * 0.5f && rel > -50f * d * sS) {
-                                  g.pushed = true
-                              }
-                              if (g.pushed) {
-                                  g.x = plowX + plowDir * (frontRel + g.size * 0.5f + 6f * d * sS)
-                                  g.y = h - 2f * d - moundH * 0.45f
-                              }
-                          }
-                          for (i in elfSnowmen.indices.reversed()) {
-                              val mini = elfSnowmen[i]
-                              val relMini = (mini.x - plowX) * plowDir
-                              if (relMini <= frontRel + 10f * d * sS && relMini >= -50f * d * sS) {
-                                  if (!rubbleOn) {
-                                      rubbleOn = true
-                                      rubbleSize = mini.size * 0.65f
+                          val off = 145f * d * sS
+                          val stepDist = plowSpeed * dt
+                          plowMotion += stepDist / (d * max(0.35f, sS)) * 0.08f * (if (plowEdge == 0) plowDir else 1f)
+                          plowAngle += (plowTargetAngle - plowAngle) * min(1f, 14f * dt)
+
+                          when (plowEdge) {
+                              0 -> {
+                                  plowY = h - 2f * d
+                                  plowTargetAngle = 0f
+                                  plowX += plowDir * stepDist
+                                  val front = plowX + plowDir * 90f * d * sS
+                                  val rear = plowX - plowDir * 50f * d * sS
+                                  val lo = min(front, rear)
+                                  val hi = max(front, rear)
+                                  val frontRel = 90f * d * sS
+                                  val prog = (abs(plowX - plowStartX) / (w + 2f * off)).coerceIn(0f, 1f)
+                                  moundH = (6f + 62f * plowRatio * prog) * d * sS
+                                  for (g in gifts) {
+                                      val rel = (g.x - plowX) * plowDir
+                                      if (!g.pushed && g.landed && rel < frontRel + g.size * 0.5f && rel > -50f * d * sS) {
+                                          g.pushed = true
+                                      }
+                                      if (g.pushed) {
+                                          g.x = plowX + plowDir * (frontRel + g.size * 0.5f + 6f * d * sS)
+                                          g.y = h - 2f * d - moundH * 0.45f
+                                      }
                                   }
-                                  elfSnowmen.removeAt(i)
-                              }
-                          }
-                          if (collapsed && collapseP >= 1f && !rubbleOn) {
-                              val rel2 = (snowmanX - plowX) * plowDir
-                              if (rel2 < frontRel + 10f * d && rel2 > -50f * d * sS) {
-                                  rubbleOn = true
-                                  rubbleSize = snowmanSize
-                                  collapsed = false
-                                  collapseP = 0f
-                                  collapseWait = 0f
-                                  snowmanScale = 0f
-                                  for (k in 0 until 16) {
-                                      puffs.add(
-                                          Puff(
-                                              snowmanX + (Random.nextFloat() - 0.5f) * 30f * d,
-                                              snowmanY - Random.nextFloat() * 20f * d,
-                                              (Random.nextFloat() - 0.5f) * 160f * d,
-                                              -(80f + Random.nextFloat() * 200f) * d,
-                                              0.8f + Random.nextFloat() * 0.6f,
-                                              (2f + Random.nextFloat() * 3f) * d,
-                                              k % 3 == 0
-                                          )
-                                      )
+                                  for (i in elfSnowmen.indices.reversed()) {
+                                      val mini = elfSnowmen[i]
+                                      val relMini = (mini.x - plowX) * plowDir
+                                      if (relMini <= frontRel + 10f * d * sS && relMini >= -50f * d * sS) {
+                                          if (!rubbleOn) {
+                                              rubbleOn = true
+                                              rubbleSize = mini.size * 0.65f
+                                          }
+                                          elfSnowmen.removeAt(i)
+                                      }
+                                  }
+                                  if (collapsed && collapseP >= 1f && !rubbleOn) {
+                                      val rel2 = (snowmanX - plowX) * plowDir
+                                      if (rel2 < frontRel + 10f * d && rel2 > -50f * d * sS) {
+                                          rubbleOn = true
+                                          rubbleSize = snowmanSize
+                                          collapsed = false
+                                          collapseP = 0f
+                                          collapseWait = 0f
+                                          snowmanScale = 0f
+                                          for (k in 0 until 16) {
+                                              puffs.add(
+                                                  Puff(
+                                                      snowmanX + (Random.nextFloat() - 0.5f) * 30f * d,
+                                                      snowmanY - Random.nextFloat() * 20f * d,
+                                                      (Random.nextFloat() - 0.5f) * 160f * d,
+                                                      -(80f + Random.nextFloat() * 200f) * d,
+                                                      0.8f + Random.nextFloat() * 0.6f,
+                                                      (2f + Random.nextFloat() * 3f) * d,
+                                                      k % 3 == 0
+                                                  )
+                                              )
+                                          }
+                                      }
+                                  }
+                                  if (rubbleOn) rubbleX = plowX + plowDir * (frontRel + 14f * d * sS)
+                                  for (i in pile.indices) {
+                                      val xi = i * colW
+                                      if (xi >= lo && xi <= hi) pile[i] = 0f
+                                  }
+                                  if (plowLoop) {
+                                      val cornerX = if (plowDir > 0f) w - 18f * d else 18f * d
+                                      if ((plowDir > 0f && plowX >= cornerX) || (plowDir < 0f && plowX <= cornerX)) {
+                                          plowEdge = 1
+                                          plowX = if (plowDir > 0f) w - 2f * d else 2f * d
+                                          plowTargetAngle = if (plowDir > 0f) -90f else 90f
+                                          rubbleOn = false
+                                      }
+                                  } else if ((plowDir > 0f && plowX > w + off) || (plowDir < 0f && plowX < -off)) {
+                                      plowing = false
+                                      rubbleOn = false
+                                      lastPlowEnd = t
                                   }
                               }
-                          }
-                          if (rubbleOn) rubbleX = plowX + plowDir * (frontRel + 14f * d * sS)
-                          for (i in pile.indices) {
-                              val xi = i * colW
-                              if (xi >= lo && xi <= hi) pile[i] = 0f
-                          }
-                          if ((plowDir > 0f && plowX > w + off) || (plowDir < 0f && plowX < -off)) {
-                              plowing = false
-                              rubbleOn = false
-                              lastPlowEnd = t
+                              1 -> {
+                                  plowX = if (plowDir > 0f) w - 2f * d else 2f * d
+                                  plowY -= stepDist
+                                  plowTargetAngle = if (plowDir > 0f) -90f else 90f
+                                  if (plowY <= 18f * d) {
+                                      plowY = 2f * d
+                                      plowEdge = 2
+                                      plowTargetAngle = if (plowDir > 0f) -180f else 180f
+                                  }
+                              }
+                              2 -> {
+                                  plowY = 2f * d
+                                  plowX -= plowDir * stepDist
+                                  plowTargetAngle = if (plowDir > 0f) -180f else 180f
+                                  if (stalactitesOn) {
+                                      for (ice in icicles) {
+                                          if (ice.state == 0 && abs(ice.x * w - plowX) < 36f * d * sS) {
+                                              ice.state = 1
+                                              ice.y = 4f * d
+                                              ice.vy = 45f * d
+                                          }
+                                      }
+                                  }
+                                  val cornerTopX = if (plowDir > 0f) 18f * d else w - 18f * d
+                                  if ((plowDir > 0f && plowX <= cornerTopX) || (plowDir < 0f && plowX >= cornerTopX)) {
+                                      plowX = if (plowDir > 0f) 2f * d else w - 2f * d
+                                      plowEdge = 3
+                                      plowTargetAngle = if (plowDir > 0f) -270f else 270f
+                                  }
+                              }
+                              else -> {
+                                  plowX = if (plowDir > 0f) 2f * d else w - 2f * d
+                                  plowY += stepDist
+                                  plowTargetAngle = if (plowDir > 0f) -270f else 270f
+                                  if (plowY >= h + off) {
+                                      plowing = false
+                                      plowEdge = 0
+                                      rubbleOn = false
+                                      lastPlowEnd = t
+                                  }
+                              }
                           }
                       }
                   }
@@ -3096,6 +3453,7 @@ jobs:
                       drawGifts(c)
                       drawPuffs(c)
                       drawSmoke(c)
+                      drawSantaDust(c)
                       drawSanta(c)
                       drawPlow(c)
                       drawYeti(c)
@@ -3231,27 +3589,27 @@ jobs:
                       val off = 145f * d * s
                       val progress = (abs(plowX - plowStartX) / (w + 2f * off)).coerceIn(0f, 1f)
                       val front = plowX + plowDir * 90f * d * s
-                      val cf = lightFilter
-
-                      // tas de neige pousse devant la lame
                       val mh = (6f + 62f * plowRatio * progress) * d * s
                       val mc = front + plowDir * 10f * d * s
+                      val cf = lightFilter
                       paint.style = Paint.Style.FILL
-                      paint.color = cSnow
-                      rect.set(mc - 18f * d * s, gy - mh, mc + 18f * d * s, gy + mh)
-                      c.drawOval(rect, paint)
 
-                      // restes du bonhomme de neige ramasses par la lame
-                      if (rubbleOn) {
-                          val r = rubbleSize
-                          val by = gy - mh * 0.5f
-                          paint.color = cBall
-                          c.drawCircle(rubbleX, by - 12f * d * r, 12f * d * r, paint)
-                          c.drawCircle(rubbleX - plowDir * 15f * d * r, by - 8f * d * r, 8f * d * r, paint)
-                          c.drawCircle(rubbleX + plowDir * 6f * d * r, by - 26f * d * r, 7f * d * r, paint)
-                          paint.color = cHat
-                          rect.set(rubbleX - 9f * d * r, by - 4f * d * r, rubbleX - 1f * d * r, by - 1f * d * r)
-                          c.drawRect(rect, paint)
+                      if (plowEdge == 0) {
+                          paint.color = cSnow
+                          rect.set(mc - 18f * d * s, gy - mh, mc + 18f * d * s, gy + mh)
+                          c.drawOval(rect, paint)
+
+                          if (rubbleOn) {
+                              val r = rubbleSize
+                              val by = gy - mh * 0.5f
+                              paint.color = cBall
+                              c.drawCircle(rubbleX, by - 12f * d * r, 12f * d * r, paint)
+                              c.drawCircle(rubbleX - plowDir * 15f * d * r, by - 8f * d * r, 8f * d * r, paint)
+                              c.drawCircle(rubbleX + plowDir * 6f * d * r, by - 26f * d * r, 7f * d * r, paint)
+                              paint.color = cHat
+                              rect.set(rubbleX - 9f * d * r, by - 4f * d * r, rubbleX - 1f * d * r, by - 1f * d * r)
+                              c.drawRect(rect, paint)
+                          }
                       }
 
                       val lamp = 0.35f + 0.65f * nightF
@@ -3261,7 +3619,9 @@ jobs:
 
                       c.save()
                       val bounce = abs(sin(t * 24f)) * plowBounceAmp
-                      c.translate(plowX, gy - bounce)
+                      c.translate(plowX, plowY)
+                      c.rotate(plowAngle)
+                      c.translate(0f, -bounce)
                       c.scale(s * d * plowDir, s * d)
 
                       // lumiere des phares : faisceau et flaque de lumiere sur la neige devant
@@ -3286,9 +3646,11 @@ jobs:
                       paint.color = Color.argb(70, 0, 0, 0)
                       rect.set(-38f, -2f, 66f, 2f)
                       c.drawOval(rect, paint)
-                      paint.color = Color.argb(95, 255, 255, 255)
-                      rect.set(mc - 13f * d * s, gy - mh * 0.88f, mc + 5f * d * s, gy - mh * 0.46f)
-                      c.drawOval(rect, paint)
+                      if (plowEdge == 0) {
+                          paint.color = Color.argb(95, 255, 255, 255)
+                          rect.set(mc - 13f * d * s, gy - mh * 0.88f, mc + 5f * d * s, gy - mh * 0.46f)
+                          c.drawOval(rect, paint)
+                      }
                       paint.color = cSnow
 
                       // Image decoupee de la deneigeuse de reference
@@ -3573,93 +3935,429 @@ jobs:
                       }
                   }
 
+                  private fun drawSkyReindeerLeg(
+                      c: Canvas, hipX: Float, hipY: Float, phase: Float, frontLeg: Boolean, coatColor: Int, shade: Boolean
+                  ) {
+                      val thighAngle = (if (frontLeg) -0.35f else 0.35f) + sin(phase) * 0.85f
+                      val kneeBend = max(0f, cos(phase)) * 0.95f + 0.35f
+                      val kneeX = hipX + sin(thighAngle) * 7.2f
+                      val kneeY = hipY + cos(thighAngle) * 7.2f
+                      val shinAngle = thighAngle - kneeBend
+                      val footX = kneeX + sin(shinAngle) * 6.8f
+                      val footY = kneeY + cos(shinAngle) * 6.8f
+
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeCap = Paint.Cap.ROUND
+                      paint.strokeJoin = Paint.Join.ROUND
+                      paint.color = Color.parseColor("#1D1410")
+                      paint.strokeWidth = if (shade) 3.2f else 3.6f
+                      path.reset()
+                      path.moveTo(hipX, hipY)
+                      path.lineTo(kneeX, kneeY)
+                      path.lineTo(footX, footY)
+                      c.drawPath(path, paint)
+
+                      paint.color = coatColor
+                      paint.strokeWidth = if (shade) 1.9f else 2.3f
+                      c.drawPath(path, paint)
+
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.parseColor("#2B1E16")
+                      c.drawCircle(footX, footY, 1.3f, paint)
+                  }
+
+                  private fun drawSantaDust(c: Canvas) {
+                      if (santaDust.isEmpty()) return
+                      paint.colorFilter = null
+                      for (p in santaDust) {
+                          val prog = p.life / p.maxLife
+                          val fadeIn = min(1f, p.life * 8f)
+                          val fadeOut = (1f - prog).coerceAtLeast(0f)
+                          val sq = 0.5f + 0.5f * sin(t * 16f + p.phase)
+                          val twinkle = 0.25f + 0.75f * sq * sq
+                          val a = fadeIn * fadeOut * fadeOut * twinkle
+                          if (a <= 0.01f) continue
+
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.argb((255f * a * 0.26f).toInt().coerceIn(0, 255), 255, 214, 110)
+                          c.drawCircle(p.x, p.y, p.r * 2.4f, paint)
+
+                          val alphaCore = (255f * min(1f, a * 1.15f)).toInt().coerceIn(0, 255)
+                          paint.color = when (p.hue) {
+                              0 -> Color.argb(alphaCore, 255, 214, 102)
+                              1 -> Color.argb(alphaCore, 255, 245, 200)
+                              else -> Color.argb(alphaCore, 255, 255, 255)
+                          }
+                          c.drawCircle(p.x, p.y, p.r, paint)
+
+                          if (p.star && twinkle > 0.55f) {
+                              val arm = p.r * (2.6f + 1.4f * twinkle)
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeCap = Paint.Cap.ROUND
+                              paint.strokeWidth = max(0.55f, p.r * 0.65f)
+                              paint.color = Color.argb((255f * a * 0.95f).toInt().coerceIn(0, 255), 255, 252, 230)
+                              c.drawLine(p.x - arm, p.y, p.x + arm, p.y, paint)
+                              c.drawLine(p.x, p.y - arm, p.x, p.y + arm, paint)
+                          }
+                      }
+                      paint.style = Paint.Style.FILL
+                      paint.strokeCap = Paint.Cap.BUTT
+                  }
+
                   private fun drawSanta(c: Canvas) {
                       if (santaState == 0) return
-                      val frames = santaArrivalFrames
-                      if (frames.isNotEmpty()) {
-                          val sprite = frames.first()
-                          val targetW = 155f * d * santaScale
-                          val targetH = targetW * sprite.height / sprite.width
-                          val bob = sin(t * 7f) * 1.2f * d
-                          c.save()
-                          c.translate(santaX, santaFeetY + bob)
-                          c.scale(santaDir, 1f)
-                          rect.set(-targetW * 0.5f, -targetH, targetW * 0.5f, 0f)
-                          paint.colorFilter = lightFilter
-                          paint.color = Color.WHITE
-                          paint.alpha = 255
-                          c.drawBitmap(sprite, null, rect, paint)
-                          c.restore()
-                          paint.colorFilter = null
-                          return
-                      }
                       val u = d * santaScale
-                      val bob = sin(t * 7f) * 1.5f * d
-                      c.save()
-                      c.translate(santaX, santaFeetY + bob)
-                      c.scale(u * santaDir, u)
-                      paint.style = Paint.Style.FILL
-                      paint.colorFilter = lightFilter
+                      val sleighAnchorY = santaFeetY
+                      paint.colorFilter = null
 
-                      // Petit traineau rouge et patins dores
-                      paint.color = Color.parseColor("#B71C1C")
-                      path.reset()
-                      path.moveTo(-34f, -7f); path.lineTo(12f, -7f); path.lineTo(8f, 1f)
-                      path.quadTo(-4f, 8f, -24f, 2f); path.lineTo(-38f, 2f)
-                      path.quadTo(-42f, -2f, -34f, -7f); path.close()
-                      c.drawPath(path, paint)
+                      // Fine poussiere d'etoiles scintillante juste derriere les patins du traineau
+                      paint.style = Paint.Style.FILL
+                      for (k in 1..24) {
+                          val tx = santaX - santaDir * (26f + k * 5.2f) * u
+                          val wv = santaWaveAt(tx)
+                          val baseA = (0.72f * (1f - k / 25f)).coerceAtLeast(0f)
+                          for (lane in -1..1) {
+                              val sq = 0.5f + 0.5f * sin(t * 15f + k * 1.9f + lane * 2.1f)
+                              val twinkle = sq * sq
+                              val a = baseA * (0.25f + 0.75f * twinkle)
+                              val oy = lane * 3.8f * u + sin(t * 7f + k * 0.9f + lane) * 2.2f * u
+                              val rDot = max(0.35f, (1.15f - k * 0.032f) * (if (lane == 0) 1f else 0.7f) * u)
+                              paint.color = if (lane == 0) {
+                                  Color.argb((255f * a).toInt().coerceIn(0, 255), 255, 246, 200)
+                              } else {
+                                  Color.argb((255f * a * 0.8f).toInt().coerceIn(0, 255), 255, 214, 102)
+                              }
+                              c.drawCircle(tx, wv[0] - 6f * u + oy, rDot, paint)
+                          }
+                      }
+
+                      // Renes dorees reliant le traineau aux rennes
                       paint.style = Paint.Style.STROKE
-                      paint.strokeWidth = 2f
+                      paint.strokeWidth = max(1f, 1.3f * u)
+                      paint.color = Color.argb(215, 255, 214, 110)
+                      path.reset()
+                      path.moveTo(santaX - santaDir * 2f * u, sleighAnchorY - 19f * u)
+                      for (i in 0..2) {
+                          val rx = santaX + santaDir * (34f + i * 32f) * u
+                          val rw = santaWaveAt(rx)
+                          path.lineTo(rx, rw[0] - 16f * u)
+                      }
+                      c.drawPath(path, paint)
+
+                      // Traineau et Pere Noel inclines selon la vague
+                      c.save()
+                      c.translate(santaX, sleighAnchorY)
+                      c.rotate(santaPitch * santaDir * 0.85f * 57.29578f)
+                      c.scale(u * santaDir, u)
+
+                      // Patins dores
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeWidth = 2.4f
                       paint.strokeCap = Paint.Cap.ROUND
                       paint.color = Color.parseColor("#FFD166")
-                      c.drawLine(-40f, 5f, 10f, 5f, paint)
-                      c.drawLine(-35f, 5f, -40f, 9f, paint)
-                      c.drawLine(8f, 5f, 13f, 8f, paint)
-                      paint.style = Paint.Style.FILL
+                      path.reset()
+                      path.moveTo(-42f, 4f); path.lineTo(13f, 4f); path.quadTo(21f, 3f, 22f, -4f)
+                      path.moveTo(-36f, 4f); path.lineTo(-44f, -2f)
+                      path.moveTo(-29f, 4f); path.lineTo(-27f, -3f)
+                      path.moveTo(3f, 4f); path.lineTo(5f, -3f)
+                      c.drawPath(path, paint)
 
-                      // Santa, assis dans le traineau
-                      paint.color = Color.parseColor("#D32F2F")
-                      rect.set(-18f, -37f, 3f, -8f)
-                      c.drawRoundRect(rect, 7f, 7f, paint)
-                      paint.color = Color.parseColor("#F4F4F4")
-                      rect.set(-18f, -12f, 3f, -7f)
-                      c.drawRoundRect(rect, 2f, 2f, paint)
-                      paint.color = Color.parseColor("#F5C6A0")
-                      c.drawCircle(-7f, -43f, 8f, paint)
-                      paint.color = Color.parseColor("#F4F4F4")
-                      rect.set(-15f, -42f, 1f, -31f)
+                      // Cadeaux visibles qui depassent de la hotte ouverte derriere le Pere Noel
+                      fun drawSackGift(gx: Float, gy: Float, gw: Float, gh: Float, rotDeg: Float, boxHex: String, ribHex: String) {
+                          c.save()
+                          c.translate(gx, gy)
+                          c.rotate(rotDeg)
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor(boxHex)
+                          rect.set(-gw * 0.5f, -gh * 0.5f, gw * 0.5f, gh * 0.5f)
+                          c.drawRoundRect(rect, 1.4f, 1.4f, paint)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1f
+                          paint.color = Color.parseColor("#3B2313")
+                          c.drawRoundRect(rect, 1.4f, 1.4f, paint)
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor(ribHex)
+                          c.drawRect(-1.1f, -gh * 0.5f, 1.1f, gh * 0.5f, paint)
+                          c.drawRect(-gw * 0.5f, -1.1f, gw * 0.5f, 1.1f, paint)
+                          c.drawCircle(-1.8f, -gh * 0.5f - 1f, 1.5f, paint)
+                          c.drawCircle(1.8f, -gh * 0.5f - 1f, 1.5f, paint)
+                          c.restore()
+                      }
+
+                      // Sucre d'orge qui depasse a l'arriere de la hotte
+                      c.save()
+                      c.translate(-34f, -27f)
+                      c.rotate(-24f)
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeCap = Paint.Cap.ROUND
+                      paint.strokeWidth = 2.6f
+                      paint.color = Color.WHITE
+                      path.reset()
+                      path.moveTo(0f, 6f)
+                      path.lineTo(0f, -4f)
+                      rect.set(-5f, -6.5f, 0f, -1.5f)
+                      path.arcTo(rect, 0f, -180f, false)
+                      c.drawPath(path, paint)
+                      paint.strokeWidth = 1.6f
+                      paint.color = Color.parseColor("#E53935")
+                      c.drawLine(-0.3f, 3f, 0.4f, 1.5f, paint)
+                      c.drawLine(-0.3f, -1f, 0.4f, -2.5f, paint)
+                      c.drawLine(-2.5f, -6.3f, -4f, -5.2f, paint)
+                      c.restore()
+
+                      // Trois cadeaux colores bien visibles dans la hotte
+                      drawSackGift(-30f, -28f, 9.5f, 9.5f, -14f, "#2E9E5B", "#FFD166")
+                      drawSackGift(-23.5f, -31f, 10f, 9.5f, 7f, "#E53935", "#FFFFFF")
+                      drawSackGift(-18.5f, -26f, 8.5f, 8.5f, 16f, "#3C8DDE", "#FFD166")
+
+                      // Hotte marron ouverte + bordure + cordon dore
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.parseColor("#8D5A36")
+                      path.reset()
+                      path.moveTo(-36f, -24f)
+                      path.quadTo(-39f, -11f, -28f, -5f)
+                      path.lineTo(-17f, -5f)
+                      path.quadTo(-11f, -12f, -14f, -23f)
+                      path.quadTo(-25f, -20f, -36f, -24f)
+                      path.close()
+                      c.drawPath(path, paint)
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeWidth = 1.3f
+                      paint.color = Color.parseColor("#4A2B18")
+                      c.drawPath(path, paint)
+
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.parseColor("#A36B43")
+                      rect.set(-36.2f, -26.3f, -13.8f, -20.7f)
                       c.drawOval(rect, paint)
+                      paint.style = Paint.Style.STROKE
+                      c.drawOval(rect, paint)
+
+                      paint.strokeWidth = 1.4f
+                      paint.color = Color.parseColor("#FFD166")
+                      path.reset()
+                      path.moveTo(-34.5f, -21f)
+                      path.quadTo(-25f, -18.5f, -15f, -20.5f)
+                      c.drawPath(path, paint)
+
+                      // Coque du traineau rouge et or
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.parseColor("#B71C1C")
+                      path.reset()
+                      path.moveTo(-36f, -12f)
+                      path.quadTo(-24f, -4f, -6f, -9f)
+                      path.lineTo(15f, -15f)
+                      path.quadTo(18f, -2f, 8f, 1f)
+                      path.lineTo(-32f, 1f)
+                      path.quadTo(-40f, -3f, -36f, -12f)
+                      path.close()
+                      c.drawPath(path, paint)
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeWidth = 1.6f
+                      paint.color = Color.parseColor("#FFD166")
+                      c.drawPath(path, paint)
+
+                      // Pere Noel + manteau + ceinture
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.parseColor("#D32F2F")
+                      rect.set(-16f, -34f, 3f, -10f)
+                      c.drawRoundRect(rect, 6f, 6f, paint)
+                      paint.color = Color.WHITE
+                      c.drawRect(-16f, -15f, 3f, -11f, paint)
+                      paint.color = Color.parseColor("#1E1E24")
+                      c.drawRect(-16f, -22f, 3f, -18.5f, paint)
+                      paint.color = Color.parseColor("#FFD166")
+                      c.drawRect(-9f, -22.5f, -4f, -18f, paint)
+
+                      // Bras qui salue
+                      val waveArmDeg = (-0.9f + sin(t * 8f) * 0.35f) * 57.29578f
+                      c.save()
+                      c.translate(-8f, -28f)
+                      c.rotate(waveArmDeg)
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeWidth = 5f
+                      paint.strokeCap = Paint.Cap.ROUND
+                      paint.color = Color.parseColor("#D32F2F")
+                      c.drawLine(0f, 0f, 0f, -11f, paint)
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.WHITE
+                      c.drawCircle(0f, -12f, 2.8f, paint)
+                      c.restore()
+
+                      // Tete et visage joyeux du Pere Noel (yeux, joues roses, nez, moustache, sourire, barbe)
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.parseColor("#F7CAA6")
+                      c.drawCircle(-5.5f, -40.5f, 7.2f, paint)
+
+                      // Grande barbe blanche
+                      paint.color = Color.WHITE
+                      path.reset()
+                      path.moveTo(-11.5f, -39.5f)
+                      path.quadTo(-11.5f, -29.5f, -4f, -28.5f)
+                      path.quadTo(3.5f, -29.5f, 2.2f, -39.5f)
+                      path.quadTo(-4.5f, -36.5f, -11.5f, -39.5f)
+                      path.close()
+                      c.drawPath(path, paint)
+
+                      // Joues roses
+                      paint.color = Color.argb(140, 240, 100, 120)
+                      c.drawCircle(-7.5f, -39.2f, 1.5f, paint)
+                      c.drawCircle(0.4f, -39.2f, 1.4f, paint)
+
+                      // Yeux brillants et sourcils blancs
+                      paint.color = Color.parseColor("#1E1E26")
+                      c.drawCircle(-5.2f, -41.4f, 1.05f, paint)
+                      c.drawCircle(-0.9f, -41.4f, 1.05f, paint)
+                      paint.color = Color.WHITE
+                      c.drawCircle(-5.5f, -41.8f, 0.35f, paint)
+                      c.drawCircle(-1.2f, -41.8f, 0.35f, paint)
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeCap = Paint.Cap.ROUND
+                      paint.strokeWidth = 1.3f
+                      c.drawLine(-6.7f, -43.3f, -4.1f, -43.6f, paint)
+                      c.drawLine(-2.1f, -43.6f, 0.4f, -43.2f, paint)
+
+                      // Sourire sous la moustache
+                      paint.style = Paint.Style.FILL
+                      paint.color = Color.parseColor("#9E2A2B")
+                      rect.set(-4.3f, -38.0f, -1.1f, -34.8f)
+                      c.drawArc(rect, 0f, 180f, true, paint)
+
+                      // Moustache blanche recourbee
+                      paint.color = Color.WHITE
+                      c.save()
+                      c.translate(-5.3f, -37.5f)
+                      c.rotate(-10f)
+                      rect.set(-2.7f, -1.4f, 2.7f, 1.4f)
+                      c.drawOval(rect, paint)
+                      c.restore()
+                      c.save()
+                      c.translate(-0.3f, -37.5f)
+                      c.rotate(10f)
+                      rect.set(-2.7f, -1.4f, 2.7f, 1.4f)
+                      c.drawOval(rect, paint)
+                      c.restore()
+
+                      // Nez rouge et rond
+                      paint.color = Color.parseColor("#E56B6F")
+                      c.drawCircle(-2.7f, -39.3f, 1.6f, paint)
+
+                      // Bonnet du Pere Noel
                       paint.color = Color.parseColor("#D32F2F")
                       path.reset()
-                      path.moveTo(-16f, -48f); path.lineTo(2f, -48f); path.lineTo(-7f, -64f); path.close()
+                      path.moveTo(-13.5f, -44.5f); path.lineTo(2.5f, -44.5f); path.lineTo(-8.5f, -58.5f); path.close()
                       c.drawPath(path, paint)
                       paint.color = Color.WHITE
-                      c.drawCircle(-7f, -64f, 3f, paint)
-                      rect.set(-18f, -50f, 3f, -46f)
-                      c.drawRoundRect(rect, 2f, 2f, paint)
-
-                      // Rennes stylises avec bois ramifies et jambes animees
-                      for (i in 0..2) {
-                          val rx = 22f + i * 22f
-                          val ry = -18f - (i % 2) * 3f
-                          paint.color = Color.parseColor("#8D5A36")
-                          rect.set(rx - 8f, ry - 5f, rx + 8f, ry + 5f)
-                          c.drawOval(rect, paint)
-                          paint.color = Color.parseColor("#A96F45")
-                          c.drawCircle(rx + 7f, ry - 8f, 4f, paint)
-                          paint.color = Color.parseColor("#6B442D")
-                          paint.strokeCap = Paint.Cap.ROUND
-                          paint.strokeWidth = 1.7f
-                          val gait = sin(t * 9f + i * 1.7f) * 3f
-                          c.drawLine(rx - 4f, ry + 2f, rx - 5f + gait, ry + 11f, paint)
-                          c.drawLine(rx + 4f, ry + 2f, rx + 6f - gait, ry + 11f, paint)
-                          c.drawLine(rx + 8f, ry - 10f, rx + 11f, ry - 15f, paint)
-                          c.drawLine(rx + 11f, ry - 15f, rx + 15f, ry - 13f, paint)
-                          c.drawLine(rx + 11f, ry - 15f, rx + 11f, ry - 20f, paint)
-                          c.drawCircle(rx + 8f, ry - 8f, 0.8f, paint)
-                      }
-                      paint.style = Paint.Style.FILL
+                      rect.set(-14.2f, -46.5f, 3.3f, -42.9f)
+                      c.drawRoundRect(rect, 1.8f, 1.8f, paint)
+                      c.drawCircle(-8.5f, -58.5f, 2.9f, paint)
                       c.restore()
+
+                      // 3 Rennes qui galopent dans le ciel en suivant la vague
+                      val gallopSpeed = 12.5f
+                      for (i in 0..2) {
+                          val rx = santaX + santaDir * (34f + i * 32f) * u
+                          val rw = santaWaveAt(rx)
+                          val stridePhase = t * gallopSpeed - i * 0.9f
+                          val bodyPitch = rw[1] * santaDir * 0.8f + sin(stridePhase) * 0.14f
+                          val strideLift = sin(stridePhase + 0.6f) * 2.4f
+
+                          c.save()
+                          c.translate(rx, rw[0] - (13f + strideLift) * u)
+                          c.rotate(bodyPitch * 57.29578f)
+                          c.scale(u * santaDir, u)
+
+                          drawSkyReindeerLeg(c, -8f, 2f, stridePhase + 2.67f, false, Color.parseColor("#65422B"), true)
+                          drawSkyReindeerLeg(c, 7f, 1f, stridePhase + 0.35f, true, Color.parseColor("#65422B"), true)
+
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#87593A")
+                          rect.set(-10.5f, -5.4f, 10.5f, 5.4f)
+                          c.drawOval(rect, paint)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1.3f
+                          paint.color = Color.parseColor("#1D1410")
+                          c.drawOval(rect, paint)
+
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#E5D3B8")
+                          rect.set(-13.5f, -3.5f, -8.5f, -0.5f)
+                          c.drawOval(rect, paint)
+
+                          paint.color = Color.parseColor("#CC2428")
+                          c.drawRect(-2f, -5.2f, 1.2f, 5.2f, paint)
+                          paint.color = Color.parseColor("#FFD166")
+                          c.drawCircle(-0.4f, 0f, 1.1f, paint)
+
+                          paint.color = Color.parseColor("#87593A")
+                          path.reset()
+                          path.moveTo(5f, -1f); path.lineTo(10f, -10f); path.lineTo(14f, -8f); path.lineTo(9f, 2f); path.close()
+                          c.drawPath(path, paint)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1.2f
+                          paint.color = Color.parseColor("#1D1410")
+                          c.drawPath(path, paint)
+
+                          // Oreille du renne
+                          c.save()
+                          c.translate(9.2f, -13.1f)
+                          c.rotate(-26f)
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#754C30")
+                          rect.set(-2.3f, -1.15f, 2.3f, 1.15f)
+                          c.drawOval(rect, paint)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1.0f
+                          paint.color = Color.parseColor("#1D1410")
+                          c.drawOval(rect, paint)
+                          c.restore()
+
+                          // Tete et museau creme
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#87593A")
+                          rect.set(8f, -13.9f, 18f, -7.1f)
+                          c.drawOval(rect, paint)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1.2f
+                          paint.color = Color.parseColor("#1D1410")
+                          c.drawOval(rect, paint)
+
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#DEC8AA")
+                          rect.set(14.0f, -11.5f, 18.2f, -8.1f)
+                          c.drawOval(rect, paint)
+
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeCap = Paint.Cap.ROUND
+                          paint.strokeWidth = 1.5f
+                          paint.color = Color.parseColor("#B89572")
+                          c.drawLine(10f, -13f, 8f, -20f, paint)
+                          c.drawLine(9f, -17f, 13f, -19f, paint)
+
+                          // Oeil expressif (blanc + pupille + reflet)
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.WHITE
+                          c.drawCircle(14.1f, -11.4f, 1.35f, paint)
+                          paint.color = Color.parseColor("#141418")
+                          c.drawCircle(14.4f, -11.4f, 0.9f, paint)
+                          paint.color = Color.WHITE
+                          c.drawCircle(14.65f, -11.7f, 0.35f, paint)
+                          if (i == 2) {
+                              paint.color = Color.argb(115, 255, 65, 65)
+                              c.drawCircle(18f, -10f, 3.8f, paint)
+                              paint.color = Color.parseColor("#FF2E2E")
+                              c.drawCircle(18f, -10f, 1.8f, paint)
+                          } else {
+                              paint.color = Color.parseColor("#2A1B14")
+                              c.drawCircle(18f, -10f, 1.2f, paint)
+                          }
+
+                          drawSkyReindeerLeg(c, -6f, 2f, stridePhase + 3.61f, false, Color.parseColor("#87593A"), false)
+                          drawSkyReindeerLeg(c, 8f, 1f, stridePhase, true, Color.parseColor("#87593A"), false)
+
+                          paint.style = Paint.Style.FILL
+                          c.restore()
+                      }
                       paint.colorFilter = null
                       paint.strokeCap = Paint.Cap.BUTT
                   }
@@ -3700,10 +4398,21 @@ jobs:
                               plowSmokeTimer -= 0.12f
                               if (smokePuffs.size < 36) {
                                   val scale = plowS()
-                                  smokePuffs.add(Puff(plowX - plowDir * 23f * d * scale, h - 48f * d * scale,
-                                      -plowDir * (8f + Random.nextFloat() * 18f) * d,
-                                      -(26f + Random.nextFloat() * 35f) * d, 1.1f + Random.nextFloat() * 0.7f,
-                                      (1.3f + Random.nextFloat() * 1.4f) * d, false))
+                                  val rad = plowAngle * 0.017453292f
+                                  val cosA = cos(rad)
+                                  val sinA = sin(rad)
+                                  val lx = -plowDir * 23f * d * scale
+                                  val ly = -46f * d * scale
+                                  val vxl = -plowDir * (8f + Random.nextFloat() * 18f) * d
+                                  val vyl = -(26f + Random.nextFloat() * 35f) * d
+                                  smokePuffs.add(Puff(
+                                      plowX + lx * cosA - ly * sinA,
+                                      plowY + lx * sinA + ly * cosA,
+                                      vxl * cosA - vyl * sinA,
+                                      vxl * sinA + vyl * cosA,
+                                      1.1f + Random.nextFloat() * 0.7f,
+                                      (1.3f + Random.nextFloat() * 1.4f) * d, false
+                                  ))
                               }
                           }
                       }
@@ -4182,30 +4891,42 @@ jobs:
                       if (ledgeOn && !lockOnly) {
                           val hw = iconSize * 0.5f * 0.95f
                           for (i in ledge.indices) {
+                              if (ledgeDisabled.contains(i)) continue
                               val hgt = ledge[i]
                               if (hgt < 0.4f * d) continue
                               ledgePos(i)
                               val x = pos[0]
                               val y = pos[1]
+                              val slideShift = if (i < ledgeSlide.size) ledgeSlide[i] * hw * 0.45f else 0f
                               path.reset()
                               path.moveTo(x - hw, y + 3f * d)
                               path.lineTo(x - hw, y)
-                              path.quadTo(x, y - 2f * hgt, x + hw, y)
+                              path.quadTo(x + slideShift, y - 2f * hgt, x + hw, y)
                               path.lineTo(x + hw, y + 3f * d)
                               path.close()
                               c.drawPath(path, paint)
                           }
                       }
                       for (ck in chunks) {
-                          c.drawCircle(ck.x, ck.y, ck.r, paint)
+                          if (ck.powder) {
+                              val a = ck.alpha
+                              paint.color = withAlpha(cSnow, (255f * a * 0.35f).toInt())
+                              c.drawCircle(ck.x, ck.y, ck.r * ck.wisp, paint)
+                              paint.color = withAlpha(cSnow, (255f * a).toInt())
+                              c.drawCircle(ck.x, ck.y, ck.r * 0.85f, paint)
+                          } else {
+                              paint.color = cSnow
+                              c.drawCircle(ck.x, ck.y, ck.r, paint)
+                          }
                       }
                       if (gridShow) {
                           paint.style = Paint.Style.STROKE
-                          paint.strokeWidth = 2f * d
-                          paint.color = Color.argb(220, 255, 64, 129)
                           val hw = iconSize * 0.5f
                           for (i in ledge.indices) {
                               ledgePos(i)
+                              val isOff = ledgeDisabled.contains(i)
+                              paint.strokeWidth = if (isOff) 1.3f * d else 2f * d
+                              paint.color = if (isOff) Color.argb(95, 160, 180, 200) else Color.argb(220, 255, 64, 129)
                               rect.set(pos[0] - hw, pos[1], pos[0] + hw, pos[1] + iconSize)
                               c.drawRoundRect(rect, 8f * d, 8f * d, paint)
                           }
@@ -4354,74 +5075,111 @@ jobs:
                       paint.strokeCap = Paint.Cap.BUTT
                   }
 
+                  private fun drawYetiPushArm(c: Canvas, sx: Float, sy: Float, pushProgress: Float, color: Int) {
+                      val reach = 14f + 34f * pushProgress
+                      val elbowX = sx + reach * 0.48f
+                      val elbowY = sy + (1f - pushProgress) * 9f - 2f
+                      val handX = sx + reach
+                      val handY = sy + (1f - pushProgress) * 5f - 3f
+
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeCap = Paint.Cap.ROUND
+                      paint.strokeJoin = Paint.Join.ROUND
+                      paint.strokeWidth = 12.5f
+                      paint.color = cFurShade
+                      path.reset()
+                      path.moveTo(sx, sy); path.lineTo(elbowX, elbowY); path.lineTo(handX, handY)
+                      c.drawPath(path, paint)
+
+                      paint.strokeWidth = 9.8f
+                      paint.color = color
+                      c.drawPath(path, paint)
+
+                      paint.style = Paint.Style.FILL
+                      paint.color = cFurShade
+                      rect.set(handX - 5.5f, handY - 8.5f, handX + 9.5f, handY + 8.5f)
+                      c.drawOval(rect, paint)
+                      paint.color = cFace
+                      rect.set(handX - 1.7f, handY - 6.2f, handX + 8.7f, handY + 6.2f)
+                      c.drawOval(rect, paint)
+                      paint.strokeCap = Paint.Cap.BUTT
+                  }
+
                   private fun drawYeti(c: Canvas) {
                       if (yetiState == 0) return
                       if (yetiState == 1 || yetiState == 5) { drawYetiOnRope(c); return }
-                      if (yetiState == 0) return
+                      val ys = yetiScale
+                      val gy = h - 4f * d - pileAt(yetiX)
+                      val running = yetiState == 2 || yetiState == 4
+                      val legPh = if (running) t * 16f else 0f
+                      val bob = if (running) abs(sin(legPh)) * 2.5f else if (yetiState == 3) abs(sin(t * 8f)) * 1.5f else 0f
+
+                      var pushLeanDeg = 0f
+                      var pushLungeX = 0f
+                      var pushExt = 0f
+                      if (yetiState == 3) {
+                          val k = yetiTimer
+                          if (k < 0.22f) {
+                              val w0 = k / 0.22f
+                              pushLeanDeg = -13f * w0
+                              pushLungeX = -5f * w0
+                              pushExt = -0.25f * w0
+                          } else if (k < 0.5f) {
+                              val p0 = (k - 0.22f) / 0.28f
+                              val ease = p0 * p0 * (3f - 2f * p0)
+                              pushLeanDeg = -13f + 31f * ease
+                              pushLungeX = -5f + 17f * ease
+                              pushExt = -0.25f + 1.25f * ease
+                          } else {
+                              val r0 = ((k - 0.5f) / 0.65f).coerceAtMost(1f)
+                              pushLeanDeg = 18f * (1f - r0)
+                              pushLungeX = 12f * (1f - r0)
+                              pushExt = 1f - 0.7f * r0
+                          }
+                      }
+
                       val sprite = yetiPhoto
                       if (sprite != null) {
-                          val ys = yetiScale
-                          val gy = h - 4f * d - pileAt(yetiX)
-                          val running = yetiState == 2 || yetiState == 4
-                          val legPh = if (running) t * 16f else 0f
-                          val bob = if (running) abs(sin(legPh)) * 2.5f else if (yetiState == 3) abs(sin(t * 10f)) * 3f else 0f
                           c.save()
                           c.translate(yetiX, gy)
                           c.scale(ys * d * yetiDir, ys * d)
-                          c.translate(0f, -bob)
+                          c.translate(pushLungeX, -bob)
                           if (running) c.rotate(3.5f * sin(legPh), 0f, -44f)
-                          else if (yetiState == 2) c.rotate(2.5f * sin(yetiTimer * 14f), 0f, -44f)
+                          else if (yetiState == 3) c.rotate(pushLeanDeg, 0f, -34f)
                           rect.set(-38f, -89f, 38f, 0f)
                           paint.color = Color.WHITE
                           paint.alpha = 255
                           c.drawBitmap(sprite, null, rect, paint)
+                          if (yetiState == 3) {
+                              drawYetiPushArm(c, 8f, -44f, max(-0.25f, pushExt), cFur)
+                          }
                           c.restore()
                           paint.strokeCap = Paint.Cap.BUTT
                           paint.style = Paint.Style.FILL
                           return
                       }
-                      val ys = yetiScale
-                      val gy = h - 4f * d - pileAt(yetiX)
-                      val running = yetiState == 2 || yetiState == 4
-                      val legPh = if (running) t * 16f else 0f
-                      val bob = if (running) abs(sin(legPh)) * 2.5f
-                      else if (yetiState == 3) abs(sin(t * 10f)) * 3f else 0f
 
-                      var frontA: Float
-                      var backA: Float
-                      when (yetiState) {
-                          1, 4 -> {
-                              frontA = 35f + 40f * sin(legPh)
-                              backA = 20f - 40f * sin(legPh)
-                          }
-                          2 -> {
-                              val k = yetiTimer
-                              if (k < 0.3f) {
-                                  frontA = lerp(30f, 165f, k / 0.3f)
-                                  backA = lerp(20f, 150f, k / 0.3f)
-                              } else if (k < 0.45f) {
-                                  frontA = lerp(165f, 25f, (k - 0.3f) / 0.15f)
-                                  backA = lerp(150f, 25f, (k - 0.3f) / 0.15f)
-                              } else {
-                                  frontA = 25f
-                                  backA = 25f
-                              }
-                          }
-                          else -> {
-                              frontA = 160f + 10f * sin(t * 12f)
-                              backA = 150f - 10f * sin(t * 12f)
-                          }
+                      var frontA = 25f
+                      var backA = 25f
+                      if (yetiState == 2 || yetiState == 4) {
+                          frontA = 35f + 40f * sin(legPh)
+                          backA = 20f - 40f * sin(legPh)
                       }
                       val roar = yetiState == 2 || yetiState == 3
 
                       c.save()
                       c.translate(yetiX, gy)
                       c.scale(ys * d * yetiDir, ys * d)
-                      c.translate(0f, -bob)
+                      c.translate(pushLungeX, -bob)
+                      if (yetiState == 3) c.rotate(pushLeanDeg, 0f, -34f)
                       paint.style = Paint.Style.FILL
 
                       // bras arriere
-                      drawYetiArm(c, -3f, -48f, backA, cFurShade)
+                      if (yetiState == 3) {
+                          drawYetiPushArm(c, -2f, -48f, max(-0.2f, pushExt * 0.7f), cFurShade)
+                      } else {
+                          drawYetiArm(c, -3f, -48f, backA, cFurShade)
+                      }
 
                       // jambes et pieds
                       for (k in 0..1) {
@@ -4494,7 +5252,11 @@ jobs:
                       c.drawPath(path, paint)
 
                       // bras avant
-                      drawYetiArm(c, 5f, -48f, frontA, cFur)
+                      if (yetiState == 3) {
+                          drawYetiPushArm(c, 5f, -48f, max(-0.25f, pushExt), cFur)
+                      } else {
+                          drawYetiArm(c, 5f, -48f, frontA, cFur)
+                      }
 
                       c.restore()
                       paint.strokeCap = Paint.Cap.BUTT
