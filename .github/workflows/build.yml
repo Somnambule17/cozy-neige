@@ -1682,6 +1682,13 @@ jobs:
               var snowNibbleTimer = 0f
               var breathPhase = Random.nextFloat() * 5f
           }
+          private class SantaPhotoLeg(
+              val bmp: Bitmap, val px: Float, val py: Float,
+              val ox: Float, val oy: Float, val w: Float, val h: Float,
+              val deer: Int, val phaseOffset: Float, val ampDeg: Float
+          )
+          private class SantaPhotoRig(val body: Bitmap, val legs: List<SantaPhotoLeg>, val w: Int, val h: Int)
+
           class SnowWallpaperService : WallpaperService() {
 
               override fun onCreateEngine(): Engine = SnowEngine()
@@ -1934,12 +1941,6 @@ jobs:
                           try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, it) } catch (e: Throwable) { null }
                       }
                   }
-                  private class SantaPhotoLeg(
-                      val bmp: Bitmap, val px: Float, val py: Float,
-                      val ox: Float, val oy: Float, val w: Float, val h: Float,
-                      val deer: Int, val phaseOffset: Float, val ampDeg: Float
-                  )
-                  private class SantaPhotoRig(val body: Bitmap, val legs: List<SantaPhotoLeg>, val w: Int, val h: Int)
                   private val santaPhotoRig: SantaPhotoRig? by lazy {
                       val src = santaArrivalFrames.firstOrNull() ?: return@lazy null
                       if (src.width <= 0 || src.height <= 0) return@lazy null
