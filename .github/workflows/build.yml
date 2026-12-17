@@ -1850,7 +1850,7 @@ jobs:
               @Volatile var visible = false
               @Volatile var released = false
 
-              fun setVisible(v: Boolean) {
+              fun updateVisibility(v: Boolean) {
                   visible = v
                   if (!v) stopAll()
               }
@@ -2661,7 +2661,7 @@ jobs:
 
                   override fun onVisibilityChanged(v: Boolean) {
                       visible = v
-                      soundPlayer.setVisible(v)
+                      soundPlayer.updateVisibility(v)
                       choreographer.removeFrameCallback(frameCb)
                       sm.unregisterListener(sensorListener)
                       if (v) {
@@ -2686,7 +2686,7 @@ jobs:
                   override fun onSurfaceDestroyed(holder: SurfaceHolder) {
                       super.onSurfaceDestroyed(holder)
                       visible = false
-                      soundPlayer.setVisible(false)
+                      soundPlayer.updateVisibility(false)
                       choreographer.removeFrameCallback(frameCb)
                       sm.unregisterListener(sensorListener)
                   }
