@@ -256,6 +256,9 @@ jobs:
           import android.graphics.Shader
           import android.graphics.Typeface
           import android.graphics.drawable.GradientDrawable
+          import android.media.AudioAttributes
+          import android.media.AudioFormat
+          import android.media.AudioTrack
           import android.media.ExifInterface
           import android.net.Uri
           import android.os.Bundle
@@ -801,6 +804,71 @@ jobs:
                   c.restore()
               }
 
+              private fun playBellPreviewSound(styleIdx: Int) {
+                  val st = ((styleIdx % 8) + 8) % 8
+                  Thread {
+                      var track: AudioTrack? = null
+                      try {
+                          val sr = 22050
+                          val durSec = if (st == 5) 1.55f else 1.15f
+                          val n = (sr * durSec).toInt()
+                          val mix = FloatArray(n)
+                          fun addTone(startSec: Float, freq: Float, peak: Float, dur: Float, isTri: Boolean = false) {
+                              val i0 = max(0, (startSec * sr).toInt())
+                              val i1 = min(n, i0 + (dur * sr).toInt())
+                              for (i in i0 until i1) {
+                                  val tLoc = (i - i0).toFloat() / sr
+                                  val env = if (tLoc < 0.008f) tLoc / 0.008f else kotlin.math.exp(-4.5f * (tLoc / dur))
+                                  val ph = (tLoc * freq) % 1f
+                                  val wave = if (isTri) 1f - 4f * kotlin.math.abs(ph - 0.5f) else sin(2f * PI.toFloat() * ph)
+                                  mix[i] += wave * peak * env
+                              }
+                          }
+                          when (st) {
+                              0 -> { addTone(0f, 1318.5f, 0.34f, 1.1f); addTone(0f, 2637f, 0.14f, 0.8f); addTone(0.01f, 3951f, 0.07f, 0.5f, true) }
+                              1 -> { addTone(0f, 880f, 0.36f, 1.15f); addTone(0f, 1760f, 0.14f, 0.85f, true); addTone(0f, 2640f, 0.08f, 0.6f) }
+                              2 -> for (k in 0..4) {
+                                  val dt = k * 0.055f
+                                  val bf = 2400f + k * 210f + (k % 2) * 320f
+                                  addTone(dt, bf, 0.18f, 0.24f); addTone(dt, bf * 1.48f, 0.08f, 0.18f, true)
+                              }
+                              3 -> floatArrayOf(1568f, 1975.5f, 2349.3f, 3136f).forEachIndexed { idx, f -> addTone(idx * 0.065f, f, 0.20f, 0.85f) }
+                              4 -> floatArrayOf(1046.5f, 1318.5f, 1568f, 2093f).forEachIndexed { idx, f -> addTone(idx * 0.095f, f, 0.22f, 0.65f, true) }
+                              5 -> { addTone(0f, 440f, 0.40f, 1.5f); addTone(0f, 659.25f, 0.18f, 1.2f); addTone(0f, 880f, 0.12f, 0.9f, true) }
+                              6 -> floatArrayOf(1760f, 2217.5f, 2637f, 3520f).forEachIndexed { idx, f -> addTone(idx * 0.048f, f, 0.18f, 0.75f) }
+                              else -> { addTone(0f, 698.46f, 0.30f, 1.1f, true); addTone(0f, 1046.5f, 0.18f, 0.9f); addTone(0f, 1568f, 0.09f, 0.6f) }
+                          }
+                          val pcm = ShortArray(n) { i -> (mix[i].coerceIn(-0.95f, 0.95f) * 32767f).toInt().toShort() }
+                          track = AudioTrack.Builder()
+                              .setAudioAttributes(
+                                  AudioAttributes.Builder()
+                                      .setUsage(AudioAttributes.USAGE_MEDIA)
+                                      .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                      .build()
+                              )
+                              .setAudioFormat(
+                                  AudioFormat.Builder()
+                                      .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                      .setSampleRate(sr)
+                                      .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                      .build()
+                              )
+                              .setTransferMode(AudioTrack.MODE_STATIC)
+                              .setBufferSizeInBytes(pcm.size * 2)
+                              .build()
+                          if (track.state == AudioTrack.STATE_INITIALIZED) {
+                              track.write(pcm, 0, pcm.size)
+                              track.play()
+                              Thread.sleep((durSec * 1000).toLong() + 120L)
+                          }
+                      } catch (_: Throwable) {
+                      } finally {
+                          try { track?.stop() } catch (_: Throwable) {}
+                          try { track?.release() } catch (_: Throwable) {}
+                      }
+                  }.start()
+              }
+
               private fun renderElfPreview(c: Canvas, st: Int, w: Int, h: Int) {
                   val p = Paint(Paint.ANTI_ALIAS_FLAG)
                   val path = Path()
@@ -809,24 +877,46 @@ jobs:
                   val beltC = arrayOf("#BE2D2F", "#1E6B3E", "#D6E8FA", "#FFD166", "#2E9E5B", "#6B4226", "#7B4B2A", "#93C5FD", "#34D399", "#78350F")[st]
                   val hatC = arrayOf("#BE2D2F", "#BE2D2F", "#1E4E8C", "#581C87", "#D62839", "#B87A14", "#3A5328", "#1E3A8A", "#BE185D", "#115E59")[st]
                   val trimC = arrayOf("#FFD166", "#F4F8FF", "#FFFFFF", "#FFD166", "#FFFFFF", "#FFF8E1", "#D62839", "#FFD166", "#FDF2F8", "#FDE68A")[st]
+                  val scarfC = arrayOf("#BE2D2F", "#1E6B3E", "#60A5FA", "#FDE047", "#2E9E5B", "#DC2626", "#D62839", "#38BDF8", "#F472B6", "#F59E0B")[st]
                   val sc = h / 74f
                   c.save()
                   c.translate(w * 0.5f, h * 0.90f)
                   c.scale(sc, sc)
 
+                  if (st == 7) {
+                      p.style = Paint.Style.FILL; p.color = Color.parseColor("#0F1F4D")
+                      path.reset(); path.moveTo(-4f, -34f); path.quadTo(-18f, -22f, -19f, -8f); path.quadTo(-10f, -10f, -3f, -12f); path.close(); c.drawPath(path, p)
+                      p.color = Color.parseColor("#FFE484")
+                      c.drawCircle(-12f, -22f, 1.2f, p); c.drawCircle(-15f, -14f, 1.1f, p)
+                  }
+
+                  // Boots with curved toes & jingle bells
                   p.style = Paint.Style.FILL; p.color = Color.parseColor("#252A31")
-                  rect.set(-9f, -12f, -1f, -2f); c.drawRoundRect(rect, 2f, 2f, p)
-                  rect.set(1f, -12f, 9f, -2f); c.drawRoundRect(rect, 2f, 2f, p)
+                  rect.set(-9f, -12f, -2f, -2f); c.drawRoundRect(rect, 2f, 2f, p)
+                  rect.set(2f, -12f, 9f, -2f); c.drawRoundRect(rect, 2f, 2f, p)
+                  p.color = Color.parseColor("#FFD166")
+                  c.drawCircle(-9.5f, -5.5f, 1.3f, p); c.drawCircle(9.5f, -5.5f, 1.3f, p)
+
                   p.color = Color.parseColor(tunicC); rect.set(-10f, -34f, 10f, -11f); c.drawRoundRect(rect, 5f, 5f, p)
+                  p.color = Color.parseColor(trimC)
+                  for (fx in -8..8 step 4) c.drawCircle(fx.toFloat(), -11.5f, 2.3f, p)
                   p.color = Color.parseColor(beltC); c.drawRect(-10f, -20f, 10f, -16f, p)
                   p.color = Color.parseColor("#FFD166"); c.drawRect(-2.5f, -20.5f, 2.5f, -15.5f, p)
+                  c.drawCircle(0f, -29.5f, 1.2f, p); c.drawCircle(0f, -24.5f, 1.2f, p)
+
+                  p.color = Color.parseColor(scarfC); rect.set(-8.2f, -35.8f, 8.2f, -32.2f); c.drawRoundRect(rect, 1.5f, 1.5f, p)
 
                   p.color = Color.parseColor("#ECDCBB"); c.drawCircle(0f, -42f, 8f, p)
-                  p.color = Color.parseColor("#252A31"); c.drawCircle(-2.5f, -43f, 1f, p); c.drawCircle(2.5f, -43f, 1f, p)
+                  p.color = Color.argb(110, 244, 114, 134); c.drawCircle(-4.5f, -40.2f, 1.5f, p); c.drawCircle(4.5f, -40.2f, 1.5f, p)
+                  p.color = Color.WHITE; c.drawCircle(-2.5f, -43f, 1.4f, p); c.drawCircle(2.5f, -43f, 1.4f, p)
+                  p.color = Color.parseColor("#1E242E"); c.drawCircle(-2.5f, -43f, 0.9f, p); c.drawCircle(2.5f, -43f, 0.9f, p)
+                  p.color = Color.WHITE; c.drawCircle(-2.1f, -43.4f, 0.4f, p); c.drawCircle(2.9f, -43.4f, 0.4f, p)
+                  p.color = Color.parseColor("#F0717E"); c.drawCircle(0.2f, -41.1f, 1.05f, p)
 
                   p.color = Color.parseColor(hatC)
                   path.reset(); path.moveTo(-8.2f, -47f); path.lineTo(8.2f, -47f); path.lineTo(1.5f, -60f); path.quadTo(-4.5f, -58f, -8.2f, -47f); path.close(); c.drawPath(path, p)
-                  p.color = Color.parseColor(trimC); rect.set(-8.8f, -48.5f, 8.8f, -45.3f); c.drawRoundRect(rect, 1.5f, 1.5f, p)
+                  p.color = Color.parseColor(trimC)
+                  for (fx in -7..7 step 3) c.drawCircle(fx.toFloat(), -47f, 2.1f, p)
                   c.drawCircle(1.5f, -60.5f, 2.3f, p)
                   if (st == 9) {
                       p.color = Color.argb(190, 125, 211, 252)
@@ -1183,6 +1273,48 @@ jobs:
                   slider(cSnow, "Hauteur maximale de la neige au sol", "maxpile", 40, 100) { "$it %" }
                   note(cSnow, "Touche l'écran : les flocons s'écartent autour de ton doigt.")
 
+                  // Givre interactif (coins du haut uniquement)
+                  val cFrost = card(col, "❄️ Givre (coins du haut)")
+                  toggle(cFrost, "Givre interactif dans les coins du haut", "frost_on", true)
+                  slider(cFrost, "Intensité du givre", "frost_intensity", 75, 100) { "${max(20, it)} %" }
+                  slider(cFrost, "Étendue dans les coins", "frost_size", 55, 100) { "${max(25, it)} %" }
+                  slider(cFrost, "Vitesse d'apparition", "frost_speed", 55, 100) { "${max(15, it)} %" }
+                  slider(cFrost, "Seuil de neige requis", "frost_threshold", 45, 90) { "${max(20, it)} %" }
+                  button(cFrost, "✨ Essuyer tout le givre", cGreen) {
+                      sp.edit().putLong("clear_frost", System.currentTimeMillis()).apply()
+                      Toast.makeText(this, "Givre essuyé", Toast.LENGTH_SHORT).show()
+                  }
+                  note(cFrost, "Apparaît doucement uniquement dans les coins supérieurs quand il neige fort. Frotte les coins du haut au doigt pour l'essuyer.")
+
+                  // Sons de Noel optionnels
+                  val cSound = card(col, "🔊 Sons de Noël")
+                  toggle(cSound, "Sons de Noël activés (Marche / Arrêt)", "sounds_on", true)
+                  val sndLbl = TextView(this)
+                  sndLbl.text = "Son au toucher de la cloche (8 choix)"
+                  sndLbl.textSize = 15f
+                  sndLbl.setTextColor(cText)
+                  cSound.addView(sndLbl, lp(8, 2))
+                  choiceGrid(
+                      cSound,
+                      "bell_sound",
+                      arrayOf(
+                          "🔔 Cloche cristal",
+                          "🛎️ Cloche d’or",
+                          "🦌 Grelots traîneau",
+                          "❄️ Carillon givré",
+                          "🎵 Boîte à musique",
+                          "⛪ Cathédrale",
+                          "✨ Féerique",
+                          "🏔️ Cloche alpine"
+                      ),
+                      0,
+                      2
+                  )
+                  button(cSound, "🔊 Tester le son de cloche", cGreen) {
+                      playBellPreviewSound(sp.getInt("bell_sound", 0))
+                  }
+                  note(cSound, "Tintement choisi au toucher de la cloche, doux vent et grelots au passage du traîneau, et crépitement des feux d'artifice sur les cadeaux.")
+
                   // Etoiles filantes
                   val cStars = card(col, "🌠 Étoiles filantes")
                   toggle(cStars, "Étoiles filantes", "stars_on", true)
@@ -1346,7 +1478,7 @@ jobs:
                   slider(cElves, "Temps entre les visites", "elf_interval", 9, 59) { (1 + it).toString() + " min" }
                   slider(cElves, "Vitesse de déplacement", "elf_speed", 50, 100) { (30 + (140 * it / 100)).toString() + " %" }
                   slider(cElves, "Taille des lutins", "elf_size", 50, 100) { (25 + (125 * it / 100)).toString() + " %" }
-                  note(cElves, "Les lutins arrivent au bas de l’écran pour lancer des boules ou construire un petit bonhomme de neige.")
+                  note(cElves, "Vraie foulée animée, traces de poudreuse, buée d'hiver, lueur de nuit et accessoires uniques. En duo, deux modèles différents s'entraident !")
 
                   // Pere Noel & 15 Cloches / Grelots / Boules
                   val cSanta = card(col, "🎅 Le Père Noël")
@@ -1429,7 +1561,7 @@ jobs:
                   slider(cMan, "Sensibilité aux chocs", "shake", 60, 100) { "$it %" }
                   note(
                       cMan,
-                      "Choisis parmi 5 bonhommes de neige à trois boules. S'il tombe par terre, il se casse en morceaux puis se relève doucement au bout de 2 secondes."
+                      "Choisis parmi 5 bonhommes : lunettes rigolotes le jour, lanterne dorée la nuit. Glisse-le au doigt sur la neige ou double-tape pour le faire sautiller !"
                   )
 
                   // Inclinaison
@@ -1544,6 +1676,9 @@ jobs:
           import android.hardware.SensorEvent
           import android.hardware.SensorEventListener
           import android.hardware.SensorManager
+          import android.media.AudioAttributes
+          import android.media.AudioFormat
+          import android.media.AudioTrack
           import android.os.Build
           import android.os.Bundle
           import android.os.VibrationEffect
@@ -1554,6 +1689,7 @@ jobs:
           import android.view.SurfaceHolder
           import java.io.File
           import java.util.Calendar
+          import java.util.concurrent.Executors
           import kotlin.math.PI
           import kotlin.math.abs
           import kotlin.math.atan2
@@ -1606,12 +1742,28 @@ jobs:
               var pushed: Boolean = false
           }
 
-          class ElfActor(var x: Float, var targetX: Float, var dir: Float, var size: Float, var mode: Int) {
+          class ElfActor(
+              var x: Float,
+              var targetX: Float,
+              var dir: Float,
+              var size: Float,
+              var mode: Int,
+              var style: Int = 0,
+              var workDir: Float = dir,
+              var exitDir: Float = dir,
+              var sharedSnowman: Boolean = false,
+              var snowmanSpotX: Float = targetX
+          ) {
               var phase = 0
               var timer = 0f
               var throwCount = 0
               var nextThrow = 0.35f
               var buildProgress = 0f
+              var stridePhase = Random.nextFloat() * 6.283f
+              var throwAnim = 1f
+              var blinkTimer = Random.nextFloat() * 3.5f
+              var breathTimer = Random.nextFloat() * 2.8f
+              var bootDustAcc = 0f
           }
 
           class ElfSnowball(var x: Float, var y: Float, var vx: Float, var vy: Float, var r: Float) {
@@ -1682,12 +1834,192 @@ jobs:
               var snowNibbleTimer = 0f
               var breathPhase = Random.nextFloat() * 5f
           }
+
           private class SantaPhotoLeg(
               val bmp: Bitmap, val px: Float, val py: Float,
               val ox: Float, val oy: Float, val w: Float, val h: Float,
               val deer: Int, val phaseOffset: Float, val ampDeg: Float
           )
+
           private class SantaPhotoRig(val body: Bitmap, val legs: List<SantaPhotoLeg>, val w: Int, val h: Int)
+
+          private class CozySoundPlayer {
+              private val exec = Executors.newSingleThreadExecutor()
+              private val activeTracks = ArrayList<Pair<AudioTrack, Long>>()
+              @Volatile var enabled = true
+              @Volatile var visible = false
+              @Volatile var released = false
+
+              fun setVisible(v: Boolean) {
+                  visible = v
+                  if (!v) stopAll()
+              }
+
+              private fun reapExpiredLocked(nowMs: Long) {
+                  for (i in activeTracks.indices.reversed()) {
+                      val (tr, endMs) = activeTracks[i]
+                      if (nowMs >= endMs) {
+                          try { tr.stop() } catch (_: Throwable) {}
+                          try { tr.release() } catch (_: Throwable) {}
+                          activeTracks.removeAt(i)
+                      }
+                  }
+                  while (activeTracks.size >= 4) {
+                      val oldest = activeTracks.removeAt(0).first
+                      try { oldest.stop() } catch (_: Throwable) {}
+                      try { oldest.release() } catch (_: Throwable) {}
+                  }
+              }
+
+              fun stopAll() {
+                  synchronized(activeTracks) {
+                      for ((tr, _) in activeTracks) {
+                          try { tr.stop() } catch (_: Throwable) {}
+                          try { tr.release() } catch (_: Throwable) {}
+                      }
+                      activeTracks.clear()
+                  }
+              }
+
+              fun release() {
+                  released = true
+                  stopAll()
+                  try { exec.shutdownNow() } catch (_: Throwable) {}
+              }
+
+              private fun playMix(sr: Int, mix: FloatArray, durationMs: Long) {
+                  if (!enabled || !visible || released) return
+                  val pcm = ShortArray(mix.size) { i ->
+                      (mix[i].coerceIn(-0.95f, 0.95f) * 32767f).toInt().toShort()
+                  }
+                  try {
+                      val track = AudioTrack.Builder()
+                          .setAudioAttributes(
+                              AudioAttributes.Builder()
+                                  .setUsage(AudioAttributes.USAGE_MEDIA)
+                                  .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                  .build()
+                          )
+                          .setAudioFormat(
+                              AudioFormat.Builder()
+                                  .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                  .setSampleRate(sr)
+                                  .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                  .build()
+                          )
+                          .setTransferMode(AudioTrack.MODE_STATIC)
+                          .setBufferSizeInBytes(pcm.size * 2)
+                          .build()
+                      if (track.state != AudioTrack.STATE_INITIALIZED) {
+                          try { track.release() } catch (_: Throwable) {}
+                          return
+                      }
+                      track.write(pcm, 0, pcm.size)
+                      val nowMs = System.currentTimeMillis()
+                      synchronized(activeTracks) {
+                          if (!enabled || !visible || released) {
+                              try { track.release() } catch (_: Throwable) {}
+                              return
+                          }
+                          reapExpiredLocked(nowMs)
+                          activeTracks.add(Pair(track, nowMs + durationMs + 160L))
+                      }
+                      track.play()
+                  } catch (_: Throwable) {
+                  }
+              }
+
+              private fun addTone(mix: FloatArray, sr: Int, startSec: Float, freq: Float, peak: Float, dur: Float, isTri: Boolean = false, freqEnd: Float = -1f) {
+                  val i0 = max(0, (startSec * sr).toInt())
+                  val i1 = min(mix.size, i0 + (dur * sr).toInt())
+                  var ph = 0f
+                  for (i in i0 until i1) {
+                      val tLoc = (i - i0).toFloat() / sr
+                      val prog = tLoc / max(0.01f, dur)
+                      val fNow = if (freqEnd > 0f) freq + (freqEnd - freq) * prog else freq
+                      ph = (ph + fNow / sr) % 1f
+                      val env = if (tLoc < 0.008f) tLoc / 0.008f else exp(-4.4f * prog)
+                      val wave = if (isTri) 1f - 4f * abs(ph - 0.5f) else sin(2f * PI.toFloat() * ph)
+                      mix[i] += wave * peak * env
+                  }
+              }
+
+              fun playBell(styleIdx: Int) {
+                  if (!enabled || !visible || released) return
+                  val s = ((styleIdx % 8) + 8) % 8
+                  exec.execute {
+                      if (!enabled || !visible || released) return@execute
+                      val sr = 22050
+                      val durSec = if (s == 5) 1.55f else 1.2f
+                      val mix = FloatArray((sr * durSec).toInt())
+                      when (s) {
+                          0 -> { addTone(mix, sr, 0f, 1318.5f, 0.34f, 1.15f); addTone(mix, sr, 0f, 2637f, 0.14f, 0.85f); addTone(mix, sr, 0.01f, 3951f, 0.07f, 0.55f, true) }
+                          1 -> { addTone(mix, sr, 0f, 880f, 0.36f, 1.2f); addTone(mix, sr, 0f, 1760f, 0.14f, 0.9f, true); addTone(mix, sr, 0f, 2640f, 0.08f, 0.65f) }
+                          2 -> for (k in 0..4) {
+                              val dt = k * 0.055f
+                              val bf = 2400f + k * 210f + (k % 2) * 320f
+                              addTone(mix, sr, dt, bf, 0.18f, 0.24f); addTone(mix, sr, dt, bf * 1.48f, 0.08f, 0.18f, true)
+                          }
+                          3 -> floatArrayOf(1568f, 1975.5f, 2349.3f, 3136f).forEachIndexed { idx, f -> addTone(mix, sr, idx * 0.065f, f, 0.20f, 0.9f) }
+                          4 -> floatArrayOf(1046.5f, 1318.5f, 1568f, 2093f).forEachIndexed { idx, f -> addTone(mix, sr, idx * 0.095f, f, 0.22f, 0.7f, true) }
+                          5 -> { addTone(mix, sr, 0f, 440f, 0.40f, 1.5f); addTone(mix, sr, 0f, 659.25f, 0.18f, 1.2f); addTone(mix, sr, 0f, 880f, 0.12f, 0.95f, true) }
+                          6 -> floatArrayOf(1760f, 2217.5f, 2637f, 3520f).forEachIndexed { idx, f -> addTone(mix, sr, idx * 0.048f, f, 0.18f, 0.8f) }
+                          else -> { addTone(mix, sr, 0f, 698.46f, 0.30f, 1.15f, true); addTone(mix, sr, 0f, 1046.5f, 0.18f, 0.95f); addTone(mix, sr, 0f, 1568f, 0.09f, 0.65f) }
+                      }
+                      playMix(sr, mix, (durSec * 1000).toLong())
+                  }
+              }
+
+              fun playWindSleigh() {
+                  if (!enabled || !visible || released) return
+                  exec.execute {
+                      if (!enabled || !visible || released) return@execute
+                      val sr = 22050
+                      val durSec = 2.2f
+                      val mix = FloatArray((sr * durSec).toInt())
+                      var lp = 0f
+                      var lp2 = 0f
+                      for (i in mix.indices) {
+                          val p = i.toFloat() / mix.size
+                          val swell = sin(p * PI.toFloat())
+                          val white = Random.nextFloat() * 2f - 1f
+                          val alpha = 0.05f + 0.12f * swell
+                          lp += alpha * (white - lp)
+                          lp2 += 0.03f * (lp - lp2)
+                          mix[i] += (lp - lp2 * 0.65f) * 0.24f * swell
+                      }
+                      for (k in 0..6) {
+                          addTone(mix, sr, 0.22f + k * 0.24f, 2700f + (k % 3) * 380f, 0.09f, 0.19f)
+                      }
+                      playMix(sr, mix, (durSec * 1000).toLong())
+                  }
+              }
+
+              fun playFirework() {
+                  if (!enabled || !visible || released) return
+                  exec.execute {
+                      if (!enabled || !visible || released) return@execute
+                      val sr = 22050
+                      val durSec = 0.68f
+                      val mix = FloatArray((sr * durSec).toInt())
+                      addTone(mix, sr, 0f, 175f, 0.34f, 0.22f, false, 48f)
+                      var hp = 0f
+                      var prev = 0f
+                      for (i in mix.indices) {
+                          val tLoc = i.toFloat() / sr
+                          val env = exp(-5.2f * tLoc)
+                          val n = Random.nextFloat() * 2f - 1f
+                          hp = 0.85f * (hp + n - prev)
+                          prev = n
+                          mix[i] += hp * 0.22f * env
+                      }
+                      for (k in 0..6) {
+                          addTone(mix, sr, 0.06f + k * 0.065f + Random.nextFloat() * 0.035f, 1900f + Random.nextFloat() * 2400f, 0.09f, 0.065f, true)
+                      }
+                      playMix(sr, mix, (durSec * 1000).toLong())
+                  }
+              }
+          }
 
           class SnowWallpaperService : WallpaperService() {
 
@@ -2142,11 +2474,20 @@ jobs:
                   private var bgH = 0
                   private var dimAlpha = 0
 
-                  // Bonhomme de neige
+                  // Bonhomme de neige + interactions + audio + givre coins du haut
                   private var snowmanStyle = 0
                   private var snowmanScale = 0f
                   private var snowmanY = 0f
                   private var snowmanInit = false
+                  private var snowmanJumpY = 0f
+                  private var snowmanJumpVy = 0f
+                  private var draggingSnowman = false
+                  private var dragStartX = 0f
+                  private var dragLastX = 0f
+                  private var dragLastTimeMs = 0L
+                  private var dragMovedDist = 0f
+                  private var dragTrailAcc = 0f
+                  private var lastSnowmanTapMs = 0L
                   private var wobbleA = 0f
                   private var wobbleV = 0f
                   private var collapsed = false
@@ -2154,6 +2495,18 @@ jobs:
                   private var collapseP = 0f
                   private var collapseWait = 0f
                   private val collapseRebuildDelay = 2f
+
+                  private val soundPlayer = CozySoundPlayer()
+                  private var soundsOn = true
+                  private var bellSound = 0
+                  private var frostOn = true
+                  private var frostIntensity = 0.75f
+                  private var frostSizeF = 0.55f
+                  private var frostSpeedF = 0.55f
+                  private var frostThreshold = 0.45f
+                  private var seenClearFrost = -1L
+                  private val frostTL = FloatArray(36)
+                  private val frostTR = FloatArray(36)
 
                   // Chasse-neige
                   private var plowScale = 1f
@@ -2308,6 +2661,7 @@ jobs:
 
                   override fun onVisibilityChanged(v: Boolean) {
                       visible = v
+                      soundPlayer.setVisible(v)
                       choreographer.removeFrameCallback(frameCb)
                       sm.unregisterListener(sensorListener)
                       if (v) {
@@ -2332,6 +2686,7 @@ jobs:
                   override fun onSurfaceDestroyed(holder: SurfaceHolder) {
                       super.onSurfaceDestroyed(holder)
                       visible = false
+                      soundPlayer.setVisible(false)
                       choreographer.removeFrameCallback(frameCb)
                       sm.unregisterListener(sensorListener)
                   }
@@ -2339,6 +2694,7 @@ jobs:
                   override fun onDestroy() {
                       super.onDestroy()
                       visible = false
+                      soundPlayer.release()
                       choreographer.removeFrameCallback(frameCb)
                       sm.unregisterListener(sensorListener)
                   }
@@ -2349,16 +2705,70 @@ jobs:
                               touchActive = true
                               touchX = event.x
                               touchY = event.y
+                              wipeFrostAt(event.x, event.y)
                               tapStalactite(event.x, event.y)
+
+                              val sx = snowmanX
+                              if (
+                                  snowmanOn && !collapsed && !standingUp && snowmanScale > 0.5f &&
+                                  abs(event.x - sx) < 38f * d * snowmanSize &&
+                                  event.y <= snowmanY + 14f * d &&
+                                  event.y >= snowmanY - snowmanJumpY - 84f * d * snowmanSize
+                              ) {
+                                  draggingSnowman = true
+                                  dragStartX = event.x
+                                  dragLastX = event.x
+                                  dragLastTimeMs = System.currentTimeMillis()
+                                  dragMovedDist = 0f
+                                  snowmanVx = 0f
+                                  burst(event.x, event.y)
+                                  return
+                              }
                               handleTap(event.x, event.y)
                           }
                           MotionEvent.ACTION_MOVE -> {
                               touchX = event.x
                               touchY = event.y
+                              wipeFrostAt(event.x, event.y)
+                              if (draggingSnowman) {
+                                  val now = System.currentTimeMillis()
+                                  val dtMove = max(0.008f, (now - dragLastTimeMs) / 1000f)
+                                  val dx = event.x - dragLastX
+                                  dragMovedDist += abs(dx)
+                                  val lim = 28f * d * snowmanSize
+                                  snowmanX = (snowmanX + dx).coerceIn(lim, max(lim + 1f, w - lim))
+                                  snowmanVx = (dx / dtMove).coerceIn(-720f * d, 720f * d)
+                                  rollAngle += dx / (38f * d * snowmanSize) * 57.2958f * 0.65f
+                                  wobbleA = (-snowmanVx / (35f * d)).coerceIn(-16f, 16f)
+                                  dragTrailAcc += abs(dx)
+                                  if (dragTrailAcc >= 7f * d) {
+                                      dragTrailAcc = 0f
+                                      emitSnowmanPowder(2, if (dx >= 0f) 1f else -1f)
+                                  }
+                                  dragLastX = event.x
+                                  dragLastTimeMs = now
+                                  return
+                              }
                               tapStalactite(event.x, event.y)
                           }
                           MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                               touchActive = false
+                              if (draggingSnowman) {
+                                  draggingSnowman = false
+                                  val now = System.currentTimeMillis()
+                                  if (dragMovedDist <= 7f * d) {
+                                      snowmanVx = 0f
+                                      if (now - lastSnowmanTapMs < 360L) {
+                                          lastSnowmanTapMs = 0L
+                                          snowmanJumpVy = max(snowmanJumpVy, 265f * d)
+                                          wobbleV = (if (Random.nextBoolean()) 1f else -1f) * 145f
+                                          emitSnowmanPowder(6, 0f)
+                                      } else {
+                                          lastSnowmanTapMs = now
+                                          wobbleV = if (dragStartX < snowmanX) 220f else -220f
+                                      }
+                                  }
+                              }
                           }
                       }
                   }
@@ -2576,6 +2986,22 @@ jobs:
                           seenYetiCall = cy
                           startYeti()
                       }
+                      soundsOn = sp.getBoolean("sounds_on", true)
+                      bellSound = sp.getInt("bell_sound", 0).coerceIn(0, 7)
+                      soundPlayer.enabled = soundsOn
+                      frostOn = sp.getBoolean("frost_on", true)
+                      frostIntensity = sp.getInt("frost_intensity", 75).coerceIn(20, 100) / 100f
+                      frostSizeF = sp.getInt("frost_size", 55).coerceIn(25, 100) / 100f
+                      frostSpeedF = sp.getInt("frost_speed", 55).coerceIn(15, 100) / 100f
+                      frostThreshold = sp.getInt("frost_threshold", 45).coerceIn(20, 90) / 100f
+                      val cf = sp.getLong("clear_frost", 0L)
+                      if (seenClearFrost == -1L) {
+                          seenClearFrost = cf
+                      } else if (cf != seenClearFrost) {
+                          seenClearFrost = cf
+                          frostTL.fill(0f)
+                          frostTR.fill(0f)
+                      }
                       val base = ((w.toFloat() * h) / (3500f * d * d)).toInt().coerceIn(60, 220)
                       val target = (base * densityF).toInt().coerceIn(15, 400)
                       while (flakes.size < target) {
@@ -2694,6 +3120,7 @@ jobs:
                   }
 
                   private fun spawnFirework(cx: Float, cy: Float) {
+                      soundPlayer.playFirework()
                       fireworkFlashes.add(FireworkFlash(cx, cy, 34f * d, 0f, 0.35f))
                       val count = 54
                       for (i in 0 until count) {
@@ -2738,6 +3165,7 @@ jobs:
 
                   private fun ringBell() {
                       bellRingTimer = 1.65f
+                      soundPlayer.playBell(bellSound)
                       val dir = if (bellAngle >= 0f) -1f else 1f
                       bellAngVel = dir * 10.8f
                       bellClapperVel = -dir * 16.5f
@@ -2767,6 +3195,92 @@ jobs:
                                   i % 3
                               )
                           )
+                      }
+                  }
+
+                  private fun emitSnowmanPowder(amount: Int, dirSign: Float) {
+                      for (i in 0 until amount) {
+                          if (puffs.size >= 340) break
+                          val spreadX = (Random.nextFloat() - 0.5f) * 26f * d * snowmanSize
+                          puffs.add(
+                              Puff(
+                                  snowmanX + spreadX,
+                                  snowmanY - (1f + Random.nextFloat() * 5f) * d,
+                                  -dirSign * (25f + Random.nextFloat() * 48f) * d + (Random.nextFloat() - 0.5f) * 26f * d,
+                                  -(20f + Random.nextFloat() * 46f) * d,
+                                  0.45f + Random.nextFloat() * 0.35f,
+                                  (1.1f + Random.nextFloat() * 1.7f) * d,
+                                  i % 3 == 0
+                              )
+                          )
+                      }
+                  }
+
+                  private fun getFrostCornerBox(): FloatArray {
+                      val cw = w * (0.19f + 0.25f * frostSizeF)
+                      val ch = h * (0.12f + 0.16f * frostSizeF)
+                      return floatArrayOf(cw, ch)
+                  }
+
+                  private fun wipeFrostAt(x: Float, y: Float) {
+                      if (!frostOn || w == 0 || h == 0) return
+                      val box = getFrostCornerBox()
+                      val cw = box[0]
+                      val ch = box[1]
+                      val wipeR = 36f * d
+                      if (y > ch + wipeR) return
+                      val cols = 6
+                      val rows = 6
+                      var erased = 0f
+
+                      if (x <= cw + wipeR) {
+                          for (r in 0 until rows) {
+                              for (c in 0 until cols) {
+                                  val idx = r * cols + c
+                                  if (frostTL[idx] <= 0.01f) continue
+                                  val cx = (c.toFloat() / (cols - 1)) * cw
+                                  val cy = (r.toFloat() / (rows - 1)) * ch
+                                  val dist = sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy))
+                                  if (dist < wipeR) {
+                                      val cut = (1f - dist / wipeR) * 0.92f
+                                      val prev = frostTL[idx]
+                                      frostTL[idx] = max(0f, prev - cut)
+                                      erased += prev - frostTL[idx]
+                                  }
+                              }
+                          }
+                      }
+                      if (x >= w - cw - wipeR) {
+                          for (r in 0 until rows) {
+                              for (c in 0 until cols) {
+                                  val idx = r * cols + c
+                                  if (frostTR[idx] <= 0.01f) continue
+                                  val cx = w - (c.toFloat() / (cols - 1)) * cw
+                                  val cy = (r.toFloat() / (rows - 1)) * ch
+                                  val dist = sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy))
+                                  if (dist < wipeR) {
+                                      val cut = (1f - dist / wipeR) * 0.92f
+                                      val prev = frostTR[idx]
+                                      frostTR[idx] = max(0f, prev - cut)
+                                      erased += prev - frostTR[idx]
+                                  }
+                              }
+                          }
+                      }
+                      if (erased > 0.14f && puffs.size < 340) {
+                          for (k in 0..1) {
+                              puffs.add(
+                                  Puff(
+                                      x + (Random.nextFloat() - 0.5f) * 14f * d,
+                                      y + (Random.nextFloat() - 0.5f) * 10f * d,
+                                      (Random.nextFloat() - 0.5f) * 38f * d,
+                                      (18f + Random.nextFloat() * 35f) * d,
+                                      0.45f + Random.nextFloat() * 0.3f,
+                                      (1.0f + Random.nextFloat() * 1.4f) * d,
+                                      false
+                                  )
+                              )
+                          }
                       }
                   }
 
@@ -2986,6 +3500,7 @@ jobs:
 
                   private fun startSanta() {
                       if (w == 0 || santaState != 0) return
+                      soundPlayer.playWindSleigh()
                       santaDir = 1f
                       santaX = -135f * d * santaScale
                       santaBaseY = (h * santaHeightRatio).coerceIn(85f * d, (h - 40f * d).coerceAtLeast(85f * d))
@@ -3050,20 +3565,41 @@ jobs:
                       if (w == 0 || elves.isNotEmpty()) return
                       val count = 1 + Random.nextInt(2)
                       val center = w * (0.32f + Random.nextFloat() * 0.36f)
+                      val baseMode = when (elfMode) { 0 -> 0; 1 -> 1; else -> Random.nextInt(2) }
+                      val style0 = elfStyle.coerceIn(0, 9)
+                      var style1 = Random.nextInt(10)
+                      if (style1 == style0) style1 = (style0 + 1 + Random.nextInt(9)) % 10
+
                       for (k in 0 until count) {
-                          val dir = if (Random.nextBoolean()) 1f else -1f
-                          val target = (center + (k - (count - 1) * 0.5f) * 54f * d).coerceIn(42f * d, w - 42f * d)
-                          val mode = when (elfMode) { 0 -> 0; 1 -> 1; else -> Random.nextInt(2) }
+                          val dir = if (count == 2) (if (k == 0) 1f else -1f) else (if (Random.nextBoolean()) 1f else -1f)
                           val size = elfScale * (0.88f + Random.nextFloat() * 0.24f)
+                          val target = if (count == 2 && baseMode == 1) {
+                              (center + (if (k == 0) -26f else 26f) * d * size).coerceIn(42f * d, max(43f * d, w - 42f * d))
+                          } else {
+                              (center + (k - (count - 1) * 0.5f) * 56f * d).coerceIn(42f * d, max(43f * d, w - 42f * d))
+                          }
                           val startX = if (dir > 0f) -55f * d * size else w + 55f * d * size
-                          elves.add(ElfActor(startX, target, dir, size, mode))
+                          val workDir = if (count == 2 && baseMode == 1) (if (k == 0) 1f else -1f) else dir
+                          val spotX = if (count == 2 && baseMode == 1) center else target + workDir * 24f * d * size
+                          elves.add(
+                              ElfActor(
+                                  startX, target, dir, size, baseMode,
+                                  if (k == 0) style0 else style1,
+                                  workDir, dir,
+                                  count == 2 && baseMode == 1 && k == 0,
+                                  spotX
+                              )
+                          )
                       }
                   }
 
                   private fun throwElfSnowball(e: ElfActor) {
                       val gy = h - 4f * d - pileAt(e.x)
                       val aim = if (e.x < w * 0.5f) 1f else -1f
-                      val startX = e.x + e.dir * 15f * d * e.size
+                      e.workDir = aim
+                      e.dir = aim
+                      e.throwAnim = 0f
+                      val startX = e.x + aim * 15f * d * e.size
                       val startY = gy - 34f * d * e.size
                       val targetX = (e.x + aim * (w * (0.25f + Random.nextFloat() * 0.35f))).coerceIn(24f * d, w - 24f * d)
                       val targetY = h * (0.28f + Random.nextFloat() * 0.34f)
@@ -3083,26 +3619,72 @@ jobs:
                       for (i in elves.indices.reversed()) {
                           val e = elves[i]
                           e.timer += dt
+                          e.blinkTimer = (e.blinkTimer + dt) % 3.6f
+                          e.breathTimer = (e.breathTimer + dt) % 2.9f
+                          if (e.throwAnim < 1f) e.throwAnim = min(1f, e.throwAnim + dt / 0.42f)
                           val speed = 92f * d * elfSpeed * e.size
                           when (e.phase) {
                               0 -> {
+                                  e.stridePhase += dt * 11f * elfSpeed
+                                  e.bootDustAcc += dt * 14f * elfSpeed
+                                  while (e.bootDustAcc >= 1f) {
+                                      e.bootDustAcc -= 1f
+                                      if (puffs.size < 340) {
+                                          val gy = h - 4f * d - pileAt(e.x)
+                                          puffs.add(
+                                              Puff(
+                                                  e.x - e.dir * 5f * d * e.size + (Random.nextFloat() - 0.5f) * 6f * d,
+                                                  gy - 1.5f * d,
+                                                  -e.dir * (18f + Random.nextFloat() * 28f) * d,
+                                                  -(16f + Random.nextFloat() * 32f) * d,
+                                                  0.35f + Random.nextFloat() * 0.25f,
+                                                  (1.0f + Random.nextFloat() * 1.4f) * d * e.size,
+                                                  false
+                                              )
+                                          )
+                                      }
+                                  }
                                   e.x += e.dir * speed * dt
-                                  if ((e.dir > 0f && e.x >= e.targetX) || (e.dir < 0f && e.x <= e.targetX)) { e.x = e.targetX; e.phase = 1; e.timer = 0f }
+                                  if ((e.dir > 0f && e.x >= e.targetX) || (e.dir < 0f && e.x <= e.targetX)) {
+                                      e.x = e.targetX; e.phase = 1; e.timer = 0f; e.dir = e.workDir
+                                  }
                               }
                               1 -> {
                                   if (e.mode == 0) {
                                       if (e.throwCount < 4 && e.timer >= e.nextThrow) { throwElfSnowball(e); e.throwCount++; e.nextThrow += 0.58f }
-                                      if (e.throwCount >= 4 && e.timer > 3.2f) { e.phase = 2; e.timer = 0f }
+                                      if (e.throwCount >= 4 && e.timer > 3.2f) { e.phase = 2; e.timer = 0f; e.dir = e.exitDir }
                                   } else {
                                       e.buildProgress = (e.timer / 5f).coerceIn(0f, 1f)
                                       if (e.timer >= 5f) {
-                                          if (elfSnowmen.size >= 4) elfSnowmen.removeAt(0)
-                                          elfSnowmen.add(ElfSnowman(e.targetX - e.dir * 28f * d * e.size, 0.58f * e.size))
-                                          e.phase = 2; e.timer = 0f
+                                          val isCreator = e.sharedSnowman || elves.none { it !== e && it.sharedSnowman && it.mode == 1 }
+                                          if (isCreator) {
+                                              if (elfSnowmen.size >= 4) elfSnowmen.removeAt(0)
+                                              elfSnowmen.add(ElfSnowman(e.snowmanSpotX, 0.58f * e.size))
+                                          }
+                                          e.phase = 2; e.timer = 0f; e.dir = e.exitDir
                                       }
                                   }
                               }
                               else -> {
+                                  e.stridePhase += dt * 11.5f * elfSpeed
+                                  e.bootDustAcc += dt * 14f * elfSpeed
+                                  while (e.bootDustAcc >= 1f) {
+                                      e.bootDustAcc -= 1f
+                                      if (puffs.size < 340) {
+                                          val gy = h - 4f * d - pileAt(e.x)
+                                          puffs.add(
+                                              Puff(
+                                                  e.x - e.dir * 5f * d * e.size + (Random.nextFloat() - 0.5f) * 6f * d,
+                                                  gy - 1.5f * d,
+                                                  -e.dir * (18f + Random.nextFloat() * 28f) * d,
+                                                  -(16f + Random.nextFloat() * 32f) * d,
+                                                  0.35f + Random.nextFloat() * 0.25f,
+                                                  (1.0f + Random.nextFloat() * 1.4f) * d * e.size,
+                                                  false
+                                              )
+                                          )
+                                      }
+                                  }
                                   e.x += e.dir * speed * dt
                                   if ((e.dir > 0f && e.x > w + 60f * d * e.size) || (e.dir < 0f && e.x < -60f * d * e.size)) {
                                       elves.removeAt(i)
@@ -3270,7 +3852,9 @@ jobs:
                       val homeX = w * 0.22f
                       if (snowmanX == 0f) snowmanX = homeX
                       val lim = 28f * d * snowmanSize
-                      if (tiltManOn && !collapsed && !standingUp && snowmanScale >= 0.9f && abs(tilt) > tiltThr) {
+                      if (draggingSnowman) {
+                          // Driven interactively by finger drag
+                      } else if (tiltManOn && !collapsed && !standingUp && snowmanScale >= 0.9f && abs(tilt) > tiltThr) {
                           snowmanVx += tilt * 1100f * d * dt
                           snowmanVx *= (1f - 0.6f * dt).coerceAtLeast(0f)
                           snowmanX += snowmanVx * dt
@@ -3283,6 +3867,23 @@ jobs:
                               snowmanVx = -abs(snowmanVx) * 0.3f
                           }
                           rollAngle += snowmanVx * dt / (36f * d * snowmanSize) * 57.2958f
+                      } else if (!collapsed && !standingUp && abs(snowmanVx) > 4f * d) {
+                          val prevX = snowmanX
+                          snowmanX += snowmanVx * dt
+                          snowmanVx *= max(0f, 1f - 3.2f * dt)
+                          if (snowmanX < lim) {
+                              snowmanX = lim
+                              snowmanVx = abs(snowmanVx) * 0.35f
+                          }
+                          if (snowmanX > w - lim) {
+                              snowmanX = w - lim
+                              snowmanVx = -abs(snowmanVx) * 0.35f
+                          }
+                          val dxF = snowmanX - prevX
+                          rollAngle += (dxF / (38f * d * snowmanSize)) * 57.2958f * 0.55f
+                          if (Random.nextFloat() < min(0.85f, abs(snowmanVx) / (190f * d))) {
+                              emitSnowmanPowder(1, if (snowmanVx >= 0f) 1f else -1f)
+                          }
                       } else if (collapsed || standingUp) {
                           snowmanVx = 0f
                           rollAngle = 0f
@@ -3291,6 +3892,21 @@ jobs:
                           val tgtA = Math.round(rollAngle / 360f) * 360f
                           rollAngle += (tgtA - rollAngle) * min(1f, 4f * dt)
                           if (abs(rollAngle - tgtA) < 0.5f) rollAngle = 0f
+                      }
+
+                      if (snowmanJumpY > 0f || snowmanJumpVy > 0f) {
+                          snowmanJumpY += snowmanJumpVy * dt
+                          snowmanJumpVy -= 760f * d * dt
+                          if (snowmanJumpY <= 0f) {
+                              val impactVy = abs(snowmanJumpVy)
+                              snowmanJumpY = 0f
+                              if (impactVy > 95f * d) {
+                                  snowmanJumpVy = impactVy * 0.34f
+                                  emitSnowmanPowder(5, 0f)
+                              } else {
+                                  snowmanJumpVy = 0f
+                              }
+                          }
                       }
 
                       // Bonhomme de neige : il apparait quand il y a assez de neige
@@ -3762,6 +4378,37 @@ jobs:
                                       rubbleOn = false
                                       lastPlowEnd = t
                                   }
+                              }
+                          }
+                      }
+
+                      // Givre interactif uniquement dans les coins du haut quand il neige fort
+                      val densNorm = ((densityF - 0.2f) / 1.6f).coerceIn(0f, 1f)
+                      val spdNorm = ((speedF - 0.3f) / 1.4f).coerceIn(0f, 1f)
+                      val heavyScore = densNorm * 0.72f + spdNorm * 0.28f
+                      if (!frostOn) {
+                          for (idx in 0 until 36) {
+                              frostTL[idx] = max(0f, frostTL[idx] - 0.8f * dt)
+                              frostTR[idx] = max(0f, frostTR[idx] - 0.8f * dt)
+                          }
+                      } else if (!snowOn || heavyScore < frostThreshold) {
+                          val melt = 0.035f * dt
+                          for (idx in 0 until 36) {
+                              frostTL[idx] = max(0f, frostTL[idx] - melt)
+                              frostTR[idx] = max(0f, frostTR[idx] - melt)
+                          }
+                      } else {
+                          val excess = max(0.15f, (heavyScore - frostThreshold) / max(0.1f, 1f - frostThreshold))
+                          val baseGrow = (0.045f + 0.145f * frostSpeedF) * excess * dt
+                          for (r in 0 until 6) {
+                              for (cIdx in 0 until 6) {
+                                  val u = cIdx / 5f
+                                  val v = r / 5f
+                                  if (u + v > 1.25f) continue
+                                  val idx = r * 6 + cIdx
+                                  val boost = max(0.25f, 1.25f - 0.65f * (u + v))
+                                  frostTL[idx] = min(1f, frostTL[idx] + baseGrow * boost)
+                                  frostTR[idx] = min(1f, frostTR[idx] + baseGrow * boost)
                               }
                           }
                       }
@@ -4428,6 +5075,99 @@ jobs:
                       }
                   }
 
+                  private fun drawTopCornerFrost(c: Canvas) {
+                      if (!frostOn) return
+                      val box = getFrostCornerBox()
+                      val cw = box[0]
+                      val ch = box[1]
+                      val cellR = max(cw, ch) * 0.28f
+
+                      fun renderCorner(isRight: Boolean, grid: FloatArray) {
+                          var hasAny = false
+                          for (v in grid) {
+                              if (v > 0.02f) {
+                                  hasAny = true
+                                  break
+                              }
+                          }
+                          if (!hasAny) return
+
+                          c.save()
+                          path.reset()
+                          if (!isRight) {
+                              path.moveTo(0f, 0f)
+                              path.lineTo(cw, 0f)
+                              path.quadTo(cw * 0.35f, ch * 0.35f, 0f, ch)
+                          } else {
+                              path.moveTo(w.toFloat(), 0f)
+                              path.lineTo(w - cw, 0f)
+                              path.quadTo(w - cw * 0.35f, ch * 0.35f, w.toFloat(), ch)
+                          }
+                          path.close()
+                          c.clipPath(path)
+
+                          for (r in 0 until 6) {
+                              for (col in 0 until 6) {
+                                  val u = col / 5f
+                                  val v = r / 5f
+                                  if (u + v > 1.25f) continue
+                                  val level = grid[r * 6 + col]
+                                  if (level <= 0.02f) continue
+
+                                  val px = if (isRight) w - u * cw else u * cw
+                                  val py = v * ch
+                                  val alpha = level * frostIntensity * max(0.18f, 1f - 0.65f * (u + v))
+                                  if (alpha <= 0.01f) continue
+
+                                  paint.style = Paint.Style.FILL
+                                  paint.shader = RadialGradient(
+                                      px, py, cellR,
+                                      intArrayOf(
+                                          Color.argb((alpha * 184f).toInt().coerceIn(0, 255), 232, 246, 255),
+                                          Color.argb((alpha * 86f).toInt().coerceIn(0, 255), 186, 226, 252),
+                                          Color.argb(0, 186, 226, 252)
+                                      ),
+                                      floatArrayOf(0f, 0.55f, 1f),
+                                      Shader.TileMode.CLAMP
+                                  )
+                                  c.drawCircle(px, py, cellR, paint)
+                                  paint.shader = null
+
+                                  if (level > 0.22f && (r + col) % 2 == 0) {
+                                      paint.style = Paint.Style.STROKE
+                                      paint.strokeCap = Paint.Cap.ROUND
+                                      paint.strokeWidth = max(0.65f, 0.9f * d)
+                                      paint.color = Color.argb((alpha * 165f).toInt().coerceIn(0, 255), 255, 255, 255)
+                                      val fernLen = (7f + level * 14f) * d * frostSizeF
+                                      val angBase = if (isRight) PI.toFloat() * 0.75f + (r - col) * 0.12f else PI.toFloat() * 0.25f + (r - col) * 0.12f
+                                      val bx = px + cos(angBase) * fernLen
+                                      val by = py + sin(angBase) * fernLen
+                                      path.reset()
+                                      path.moveTo(px, py)
+                                      path.lineTo(bx, by)
+                                      for (sub in floatArrayOf(0.42f, 0.72f)) {
+                                          val sx = px + cos(angBase) * fernLen * sub
+                                          val sy = py + sin(angBase) * fernLen * sub
+                                          val bL = fernLen * 0.36f * (1.1f - sub)
+                                          path.moveTo(sx, sy)
+                                          path.lineTo(sx + cos(angBase + 0.68f) * bL, sy + sin(angBase + 0.68f) * bL)
+                                          path.moveTo(sx, sy)
+                                          path.lineTo(sx + cos(angBase - 0.68f) * bL, sy + sin(angBase - 0.68f) * bL)
+                                      }
+                                      c.drawPath(path, paint)
+                                      paint.style = Paint.Style.FILL
+                                  }
+                              }
+                          }
+                          c.restore()
+                      }
+                      renderCorner(false, frostTL)
+                      renderCorner(true, frostTR)
+                      paint.shader = null
+                      paint.style = Paint.Style.FILL
+                      paint.strokeCap = Paint.Cap.BUTT
+                  }
+
                   private fun render(c: Canvas) {
                       paint.shader = null
                       paint.colorFilter = null
@@ -4442,6 +5182,7 @@ jobs:
                       bgPaint.alpha = 255
 
                       drawBackground(c)
+                      drawTopCornerFrost(c)
                       drawStalactites(c)
                       drawShoots(c)
                       paint.colorFilter = lightFilter
@@ -4501,11 +5242,13 @@ jobs:
                   private fun drawSnowman(c: Canvas) {
                       if (!snowmanOn || snowmanScale <= 0f) return
                       val x = snowmanX
-                      val gy = snowmanY
+                      val gy = snowmanY - snowmanJumpY
                       val p = collapseP
                       val q = p * p * (3f - 2f * p)
                       val sc = snowmanScale * snowmanSize
                       val style = snowmanStyle
+                      val showSunglasses = nightF <= 0.45f
+                      val nightGlow = if (nightF > 0.45f) min(1f, (nightF - 0.45f) / 0.25f) else 0f
 
                       c.save()
                       c.rotate(wobbleA.coerceIn(-25f, 25f), x, gy)
@@ -4531,6 +5274,35 @@ jobs:
                       val hcx = lerp(x, x - 29f * d, q)
                       val hcy = lerp(standHy, gy - hry + 1.5f * d, q)
 
+                      val armDy = lerp(-8f * d, 3f * d, q)
+                      val lHandX = mcx - mr - 11f * d
+                      val rHandX = mcx + mr + 11f * d
+                      val handY = mcy + armDy
+                      val lanternAnchorX = lerp(lHandX, x - 6f * d, q)
+                      val lanternAnchorY = lerp(handY, gy - 3f * d, q)
+
+                      // Lueur chaude de la lanterne doree sur la neige la nuit
+                      if (nightGlow > 0.02f) {
+                          val flicker = 0.88f + 0.12f * sin(t * 9.5f + x * 0.05f)
+                          val gAlpha = nightGlow * flicker * (1f - 0.45f * q)
+                          val snowLightX = lerp(lanternAnchorX + 3f * d, x - 8f * d, q)
+                          val snowLightY = gy - 1f * d
+                          paint.style = Paint.Style.FILL
+                          paint.shader = RadialGradient(
+                              snowLightX, snowLightY, 62f * d,
+                              intArrayOf(
+                                  Color.argb((132f * gAlpha).toInt().coerceIn(0, 255), 255, 214, 110),
+                                  Color.argb((56f * gAlpha).toInt().coerceIn(0, 255), 255, 180, 70),
+                                  Color.argb(0, 255, 160, 50)
+                              ),
+                              floatArrayOf(0f, 0.5f, 1f),
+                              Shader.TileMode.CLAMP
+                          )
+                          rect.set(snowLightX - 62f * d, snowLightY - 18f * d, snowLightX + 62f * d, snowLightY + 18f * d)
+                          c.drawOval(rect, paint)
+                          paint.shader = null
+                      }
+
                       // Tas de neige tassee sous le bonhomme casse
                       if (q > 0.04f) {
                           paint.style = Paint.Style.FILL
@@ -4550,10 +5322,6 @@ jobs:
                       paint.strokeCap = Paint.Cap.ROUND
                       paint.strokeWidth = 1.8f * d
                       paint.color = cArm
-                      val armDy = lerp(-8f * d, 3f * d, q)
-                      val lHandX = mcx - mr - 11f * d
-                      val rHandX = mcx + mr + 11f * d
-                      val handY = mcy + armDy
                       if (q < 0.3f) {
                           c.drawLine(mcx - mr + d, mcy, lHandX, handY, paint)
                           c.drawLine(mcx + mr - d, mcy, rHandX, handY, paint)
@@ -4581,6 +5349,56 @@ jobs:
                           paint.style = Paint.Style.FILL
                           paint.color = Color.parseColor("#FFE484")
                           c.drawCircle(0f, -11.5f * d, 2.4f * d, paint)
+                          c.restore()
+                      }
+
+                      // Petite lanterne doree tenue la nuit
+                      if (nightGlow > 0.02f) {
+                          val flicker = 0.88f + 0.12f * sin(t * 9.5f + x * 0.05f)
+                          val swayDeg = ((1f - q) * sin(t * 2.2f) * 0.08f + q * 1.15f) * 57.2958f
+                          c.save()
+                          c.translate(lanternAnchorX, lanternAnchorY)
+                          c.rotate(swayDeg)
+
+                          paint.style = Paint.Style.FILL
+                          paint.shader = RadialGradient(
+                              0f, 9.5f * d, 20f * d,
+                              intArrayOf(
+                                  Color.argb((140f * nightGlow * flicker).toInt().coerceIn(0, 255), 255, 224, 120),
+                                  Color.argb(0, 255, 190, 70)
+                              ),
+                              floatArrayOf(0f, 1f),
+                              Shader.TileMode.CLAMP
+                          )
+                          c.drawCircle(0f, 9.5f * d, 20f * d, paint)
+                          paint.shader = null
+
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1.1f * d
+                          paint.color = Color.parseColor("#D99B26")
+                          c.drawCircle(0f, 1.8f * d, 1.8f * d, paint)
+
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#B87A14")
+                          path.reset()
+                          path.moveTo(-4.2f * d, 5.2f * d)
+                          path.lineTo(4.2f * d, 5.2f * d)
+                          path.quadTo(0f, 2.2f * d, -4.2f * d, 5.2f * d)
+                          path.close()
+                          c.drawPath(path, paint)
+
+                          paint.color = Color.argb((235f * nightGlow).toInt().coerceIn(0, 255), 255, 214, 102)
+                          rect.set(-3.4f * d, 5.2f * d, 3.4f * d, 13.4f * d)
+                          c.drawRoundRect(rect, 1.2f * d, 1.2f * d, paint)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 0.9f * d
+                          paint.color = Color.parseColor("#9C6214")
+                          c.drawRoundRect(rect, 1.2f * d, 1.2f * d, paint)
+
+                          paint.style = Paint.Style.FILL
+                          paint.color = Color.parseColor("#FFFBEA")
+                          rect.set(-1.45f * d * flicker, 9.4f * d - 2.3f * d * flicker, 1.45f * d * flicker, 9.4f * d + 2.3f * d * flicker)
+                          c.drawOval(rect, paint)
                           c.restore()
                       }
 
@@ -4687,6 +5505,33 @@ jobs:
                           path.moveTo(5.4f * d, -1.5f * d)
                           path.quadTo(6.2f * d, 2.5f * d, 4.8f * d, 5.5f * d)
                           c.drawPath(path, paint)
+                          paint.style = Paint.Style.FILL
+                      }
+                      if (showSunglasses) {
+                          val frameC = when (style) {
+                              1 -> Color.parseColor("#D62839")
+                              4 -> Color.parseColor("#1E3A8A")
+                              else -> Color.parseColor("#1E242E")
+                          }
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeWidth = 1.15f * d
+                          paint.color = frameC
+                          c.drawLine(-7.8f * d, -2.5f * d, -6.2f * d, -2.3f * d, paint)
+                          c.drawLine(6.2f * d, -2.3f * d, 7.8f * d, -2.5f * d, paint)
+                          c.drawLine(-0.8f * d, -2.5f * d, 0.8f * d, -2.5f * d, paint)
+                          for (lx in floatArrayOf(-3.4f * d, 3.4f * d)) {
+                              rect.set(lx - 2.6f * d, -3.9f * d, lx + 2.6f * d, -0.5f * d)
+                              paint.style = Paint.Style.FILL
+                              paint.color = Color.parseColor("#0F172A")
+                              c.drawRoundRect(rect, 1.3f * d, 1.3f * d, paint)
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeWidth = 1.05f * d
+                              paint.color = frameC
+                              c.drawRoundRect(rect, 1.3f * d, 1.3f * d, paint)
+                              paint.strokeWidth = 0.75f * d
+                              paint.color = Color.argb(195, 255, 255, 255)
+                              c.drawLine(lx - 1.5f * d, -3.2f * d, lx - 0.1f * d, -1.4f * d, paint)
+                          }
                           paint.style = Paint.Style.FILL
                       }
                       if (q < 0.35f) {
@@ -6532,6 +7377,46 @@ jobs:
                       paint.strokeCap = Paint.Cap.BUTT
                   }
 
+                  private fun drawElfBoot(c: Canvas, hipX: Float, strideX: Float, liftY: Float, bootCol: Int, isBack: Boolean) {
+                      val footX = hipX + strideX
+                      val footY = -liftY
+                      val kneeX = hipX * 0.5f + strideX * 0.45f
+                      val kneeY = -9.5f - liftY * 0.4f
+
+                      paint.style = Paint.Style.STROKE
+                      paint.strokeCap = Paint.Cap.ROUND
+                      paint.strokeWidth = 4.2f
+                      paint.color = bootCol
+                      c.drawLine(hipX, -13f, kneeX, kneeY, paint)
+                      c.drawLine(kneeX, kneeY, footX, footY - 3.2f, paint)
+
+                      paint.style = Paint.Style.FILL
+                      paint.color = bootCol
+                      path.reset()
+                      path.moveTo(footX - 3.6f, footY - 6.5f)
+                      path.lineTo(footX + 3.2f, footY - 6.5f)
+                      path.lineTo(footX + 7.2f, footY - 3.2f)
+                      path.quadTo(footX + 10.0f, footY - 4.0f, footX + 8.5f, footY - 6.0f)
+                      path.quadTo(footX + 7.2f, footY - 1.4f, footX + 2.8f, footY - 0.6f)
+                      path.lineTo(footX - 3.6f, footY - 0.6f)
+                      path.close()
+                      c.drawPath(path, paint)
+
+                      paint.color = Color.parseColor("#F4F8FF")
+                      rect.set(footX - 3.8f, footY - 7.2f, footX + 3.8f, footY - 4.8f)
+                      c.drawRoundRect(rect, 1.2f, 1.2f, paint)
+
+                      paint.color = Color.parseColor("#FFD166")
+                      c.drawCircle(footX + 8.7f, footY - 5.8f, 1.45f, paint)
+                      paint.color = Color.parseColor("#FFF9D6")
+                      c.drawCircle(footX + 8.4f, footY - 6.2f, 0.5f, paint)
+
+                      if (isBack) {
+                          paint.color = Color.argb(46, 0, 0, 0)
+                          c.drawCircle(footX + 1f, footY - 4f, 4.2f, paint)
+                      }
+                  }
+
                   private fun drawElves(c: Canvas) {
                       paint.colorFilter = null
                       paint.shader = null
@@ -6550,52 +7435,167 @@ jobs:
                           path.reset(); path.moveTo(m.x, gy - 30f * sc); path.lineTo(m.x + 5f * sc, gy - 29f * sc); path.lineTo(m.x, gy - 28f * sc); path.close(); c.drawPath(path, paint)
                       }
 
-                      val eIdx = elfStyle.coerceIn(0, 9)
                       val eTunics = arrayOf("#235B38", "#BE2D2F", "#2B6CB0", "#6B21A8", "#D62839", "#D99B26", "#4A6B35", "#172554", "#DB2777", "#0F766E")
+                      val eTunicsDark = arrayOf("#163C25", "#8B1D1F", "#1E4B7C", "#4C157A", "#9E1B28", "#9D6C14", "#2F4721", "#0F173D", "#9D174D", "#0A524C")
                       val eBelts = arrayOf("#BE2D2F", "#1E6B3E", "#D6E8FA", "#FFD166", "#2E9E5B", "#6B4226", "#7B4B2A", "#93C5FD", "#34D399", "#78350F")
                       val eBuckles = arrayOf("#FFD166", "#FFD166", "#7DD3FC", "#FFF4B8", "#FFD166", "#FFF3B0", "#E6A024", "#FFD166", "#FFFFFF", "#FBBF24")
                       val eHats = arrayOf("#BE2D2F", "#BE2D2F", "#1E4E8C", "#581C87", "#D62839", "#B87A14", "#3A5328", "#1E3A8A", "#BE185D", "#115E59")
+                      val eHatsDark = arrayOf("#8A1B1D", "#8A1B1D", "#13345F", "#3B0D5C", "#9E1B28", "#84550A", "#253719", "#12245C", "#831043", "#0A3D3A")
                       val eTrims = arrayOf("#FFD166", "#F4F8FF", "#FFFFFF", "#FFD166", "#FFFFFF", "#FFF8E1", "#D62839", "#FFD166", "#FDF2F8", "#FDE68A")
                       val eBoots = arrayOf("#252A31", "#3B2314", "#2D3748", "#1F1B2E", "#2B2B2B", "#4E2E18", "#3E2723", "#0F172A", "#3F2E3E", "#292524")
                       val eSkins = arrayOf("#ECDCBB", "#F0DFC2", "#F3E5D0", "#ECDCBB", "#F0DFC2", "#F2DEBE", "#EAD4B2", "#F3E5D0", "#FCE7D6", "#ECCFA8")
-                      // 0:classic 1:fur 2:feather 3:candy 4:holly 5:stars 6:goggles
-                      val eAccents = intArrayOf(0, 1, 1, 2, 3, 1, 4, 5, 1, 6)
-
-                      val cTunic = Color.parseColor(eTunics[eIdx])
-                      val cBelt = Color.parseColor(eBelts[eIdx])
-                      val cBuckle = Color.parseColor(eBuckles[eIdx])
-                      val cHatE = Color.parseColor(eHats[eIdx])
-                      val cTrim = Color.parseColor(eTrims[eIdx])
-                      val cBoot = Color.parseColor(eBoots[eIdx])
-                      val cSkin = Color.parseColor(eSkins[eIdx])
-                      val acc = eAccents[eIdx]
+                      val eHairs = arrayOf("#8B5A2B", "#4A2C1D", "#D6C5A9", "#5C3D2E", "#9C5B2E", "#5A3825", "#6B4423", "#A5B4FC", "#F9A8D4", "#6B4F3B")
+                      val eScarves = arrayOf("#BE2D2F", "#1E6B3E", "#60A5FA", "#FDE047", "#2E9E5B", "#DC2626", "#D62839", "#38BDF8", "#F472B6", "#F59E0B")
+                      // 0:classic 1:fur 2:feather 3:candy 4:holly 5:stars 6:goggles 7:pastry
+                      val eAccents = intArrayOf(0, 1, 1, 2, 3, 1, 4, 5, 7, 6)
 
                       for (e in elves) {
+                          val eIdx = e.style.coerceIn(0, 9)
+                          val cTunic = Color.parseColor(eTunics[eIdx])
+                          val cTunicDark = Color.parseColor(eTunicsDark[eIdx])
+                          val cBelt = Color.parseColor(eBelts[eIdx])
+                          val cBuckle = Color.parseColor(eBuckles[eIdx])
+                          val cHatE = Color.parseColor(eHats[eIdx])
+                          val cHatDark = Color.parseColor(eHatsDark[eIdx])
+                          val cTrim = Color.parseColor(eTrims[eIdx])
+                          val cBoot = Color.parseColor(eBoots[eIdx])
+                          val cSkin = Color.parseColor(eSkins[eIdx])
+                          val cHair = Color.parseColor(eHairs[eIdx])
+                          val cScarf = Color.parseColor(eScarves[eIdx])
+                          val acc = eAccents[eIdx]
+
                           val gy = h - 4f * d - pileAt(e.x)
-                          val walk = if (e.phase == 0 || e.phase == 2) sin(t * 11f + e.x * 0.03f) * 3f else 0f
+                          val running = e.phase == 0 || e.phase == 2
                           val throwing = e.phase == 1 && e.mode == 0
-                          c.save(); c.translate(e.x, gy); c.scale(e.size * d * e.dir, e.size * d)
+                          val rolling = e.phase == 1 && e.mode == 1
+                          val sp = e.stridePhase
+                          val rollPh = t * 8f
+                          val bobY = if (running) abs(sin(sp)) * 2.4f else 0f
+                          val pomBounce = if (running) sin(sp * 2f - 0.8f) * 2.4f else sin(t * 2.5f) * 0.6f
+                          val scarfFlutter = if (running) 1f else 0.25f
+                          val blink = if (e.blinkTimer < 0.14f) 1f else 0f
+                          val breathA = if (e.breathTimer < 1.1f) sin((e.breathTimer / 1.1f) * PI.toFloat()) else 0f
+
+                          c.save()
+                          c.translate(e.x, gy)
+                          c.scale(e.size * d * e.dir, e.size * d)
+
+                          // Ground shadow
                           paint.style = Paint.Style.FILL
-                          paint.color = Color.argb(55, 0, 0, 0); rect.set(-13f, -1f, 13f, 3f); c.drawOval(rect, paint)
+                          paint.color = Color.argb(55, 0, 0, 0)
+                          rect.set(-13f, -1f, 13f, 3f)
+                          c.drawOval(rect, paint)
 
-                          // Bottes
-                          paint.color = cBoot
-                          rect.set(-9f + walk, -12f, -1f + walk, -2f); c.drawRoundRect(rect, 2f, 2f, paint)
-                          rect.set(1f - walk, -12f, 9f - walk, -2f); c.drawRoundRect(rect, 2f, 2f, paint)
+                          if (e.mode == 1 && e.phase == 1) {
+                              val bx = if (e.sharedSnowman) abs(e.snowmanSpotX - e.x) / max(0.25f, e.size * d) else 24f
+                              val by = -2f
+                              paint.color = Color.rgb(235, 243, 252)
+                              if (e.buildProgress > 0.12f) c.drawCircle(bx, by - 7f, 9f * min(1f, e.buildProgress * 2f), paint)
+                              if (e.buildProgress > 0.45f) c.drawCircle(bx, by - 20f, 6.5f * min(1f, (e.buildProgress - 0.35f) * 3f), paint)
+                              if (e.buildProgress > 0.78f) c.drawCircle(bx, by - 30f, 4.8f * min(1f, (e.buildProgress - 0.65f) * 3f), paint)
+                          }
 
-                          // Tunique
-                          paint.color = cTunic
+                          c.save()
+                          c.translate(0f, -bobY)
+
+                          // Starry cape on style 7
+                          if (acc == 5) {
+                              val wave = sin(t * 5.2f + sp) * (if (running) 4.2f else 1.4f)
+                              paint.style = Paint.Style.FILL
+                              paint.color = Color.parseColor("#0F1F4D")
+                              path.reset()
+                              path.moveTo(-4f, -34f)
+                              path.quadTo(-18f - abs(wave) * 0.5f, -22f, -19f + wave * 0.6f, -8f)
+                              path.quadTo(-10f, -10f, -3f, -12f)
+                              path.close()
+                              c.drawPath(path, paint)
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeWidth = 0.8f
+                              paint.color = Color.parseColor("#FFD166")
+                              c.drawPath(path, paint)
+                              paint.style = Paint.Style.FILL
+                              paint.color = Color.parseColor("#FFE484")
+                              val stPts = floatArrayOf(-12f, -23f, 0f, -15f, -14f, 1.5f, -8f, -17f, 3.1f)
+                              var si = 0
+                              while (si + 2 < stPts.size) {
+                                  val tw = 0.65f + 0.35f * sin(t * 7f + stPts[si + 2])
+                                  c.drawCircle(stPts[si] + wave * 0.25f, stPts[si + 1], 1.15f * tw, paint)
+                                  si += 3
+                              }
+                          }
+
+                          // Fluttering scarf behind neck
+                          val scW = sin(t * (if (running) 11f else 3.2f) + sp) * (if (running) 4.5f else 1.2f)
+                          paint.style = Paint.Style.FILL
+                          paint.color = cScarf
+                          path.reset()
+                          path.moveTo(-3f, -34.5f)
+                          path.quadTo(-12f - scarfFlutter * 6f, -34f + scW * 0.4f, -18f - scarfFlutter * 7f, -28f + scW)
+                          path.lineTo(-16f - scarfFlutter * 6f, -24f + scW)
+                          path.quadTo(-10f - scarfFlutter * 4f, -29f + scW * 0.35f, -3f, -31f)
+                          path.close()
+                          c.drawPath(path, paint)
+                          paint.color = cTrim
+                          c.drawCircle(-14f - scarfFlutter * 5f, -27.5f + scW * 0.78f, 1.35f, paint)
+
+                          // Far leg
+                          val strideBack = if (running) sin(sp + PI.toFloat()) * 7.2f else -3f
+                          val liftBack = if (running) max(0f, cos(sp + PI.toFloat())) * 4.5f else 0f
+                          drawElfBoot(c, -2.5f, strideBack, liftBack, cBoot, true)
+
+                          // Back arm (+ handheld night lantern when walking)
+                          val backArmAngDeg = (if (running) sin(sp) * 0.55f else if (rolling) sin(rollPh) * 0.35f else if (throwing) -0.45f else -0.15f) * 57.2958f
+                          c.save()
+                          c.translate(5f, -30f)
+                          c.rotate(backArmAngDeg)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeCap = Paint.Cap.ROUND
+                          paint.strokeWidth = 4.2f
+                          paint.color = cTunicDark
+                          c.drawLine(0f, 0f, 5f, 8.5f, paint)
+                          paint.style = Paint.Style.FILL
+                          paint.color = cTrim
+                          c.drawCircle(4.2f, 6.8f, 2.1f, paint)
+                          paint.color = cBelt
+                          c.drawCircle(5.5f, 9.2f, 2.4f, paint)
+                          if (nightF > 0.45f && !throwing && !rolling) {
+                              c.translate(6.2f, 10.5f)
+                              c.rotate(-backArmAngDeg)
+                              paint.color = Color.argb(82, 255, 206, 95)
+                              c.drawCircle(0f, 3.2f, 8.5f, paint)
+                              paint.color = Color.parseColor("#FFE484")
+                              rect.set(-2.4f, 0.5f, 2.4f, 5.7f)
+                              c.drawRoundRect(rect, 1.2f, 1.2f, paint)
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeWidth = 0.8f
+                              paint.color = Color.parseColor("#9C6214")
+                              c.drawRoundRect(rect, 1.2f, 1.2f, paint)
+                              paint.style = Paint.Style.FILL
+                              paint.color = Color.parseColor("#FFF9D6")
+                              c.drawCircle(0f, 3.1f, 1.2f, paint)
+                          }
+                          c.restore()
+
+                          // Front leg
+                          val strideFront = if (running) sin(sp) * 7.2f else 3.2f
+                          val liftFront = if (running) max(0f, cos(sp)) * 4.5f else 0f
+                          drawElfBoot(c, 2.5f, strideFront, liftFront, cBoot, false)
+
+                          // Tunic with shading gradient
+                          paint.style = Paint.Style.FILL
+                          paint.shader = LinearGradient(-10f, -35f, 10f, -11f, cTunic, cTunicDark, Shader.TileMode.CLAMP)
                           rect.set(-10f, -34f, 10f, -11f)
-                          c.drawRoundRect(rect, 5f, 5f, paint)
+                          c.drawRoundRect(rect, 5.5f, 5.5f, paint)
+                          paint.shader = null
 
                           if (acc == 3) {
                               c.save()
                               path.reset()
-                              path.addRoundRect(rect, 5f, 5f, Path.Direction.CW)
+                              path.addRoundRect(rect, 5.5f, 5.5f, Path.Direction.CW)
                               c.clipPath(path)
-                              paint.color = Color.WHITE
-                              c.drawRect(-10f, -29f, 10f, -25.8f, paint)
-                              c.drawRect(-10f, -22f, 10f, -18.8f, paint)
+                              paint.color = Color.argb(230, 255, 255, 255)
+                              c.drawRect(-10f, -29f, 10f, -25.9f, paint)
+                              c.drawRect(-10f, -22.5f, 10f, -19.4f, paint)
                               c.restore()
                           } else if (acc == 5) {
                               paint.color = Color.parseColor("#FFD166")
@@ -6604,65 +7604,216 @@ jobs:
                               c.drawCircle(-3f, -15f, 1.1f, paint)
                               c.drawCircle(6f, -30f, 1.1f, paint)
                           }
-                          if (acc == 1) {
-                              paint.color = cTrim
-                              rect.set(-10.5f, -35f, 10.5f, -30.5f)
-                              c.drawRoundRect(rect, 2f, 2f, paint)
-                          } else if (acc == 6) {
+
+                          // Fluffy scalloped fur hem
+                          paint.color = cTrim
+                          for (fx in -8..8 step 4) {
+                              c.drawCircle(fx.toFloat(), -11.5f, 2.7f, paint)
+                          }
+
+                          // Model-specific aprons & accessories
+                          if (acc == 6) {
                               paint.color = Color.parseColor("#92400E")
                               rect.set(-8f, -28f, 8f, -13f)
                               c.drawRoundRect(rect, 3f, 3f, paint)
+                              paint.color = Color.parseColor("#78350F")
+                              c.drawRect(-6.5f, -22f, 6.5f, -15.5f, paint)
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeWidth = 1.6f
+                              paint.color = Color.parseColor("#D97706")
+                              c.drawLine(-3.5f, -20.5f, -4.8f, -26f, paint)
+                              paint.style = Paint.Style.FILL
+                              paint.color = Color.parseColor("#CBD5E1")
+                              c.drawRect(-7.0f, -27.2f, -2.4f, -25.0f, paint)
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeWidth = 1.5f
+                              paint.color = Color.parseColor("#E2E8F0")
+                              c.drawLine(3.2f, -20.5f, 4.5f, -26.2f, paint)
+                              rect.set(3.0f, -28.4f, 6.2f, -25.2f)
+                              c.drawArc(rect, 22f, 270f, false, paint)
+                              paint.style = Paint.Style.FILL
+                          } else if (acc == 7) {
+                              paint.color = Color.parseColor("#FFFDF9")
+                              rect.set(-7.5f, -27f, 7.5f, -13f)
+                              c.drawRoundRect(rect, 3f, 3f, paint)
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeCap = Paint.Cap.ROUND
+                              paint.strokeWidth = 2.1f
+                              paint.color = Color.WHITE
+                              path.reset()
+                              path.moveTo(4.2f, -21f); path.lineTo(4.2f, -27.5f)
+                              rect.set(4.2f, -29.3f, 7.8f, -25.7f); path.arcTo(rect, 180f, 180f)
+                              c.drawPath(path, paint)
+                              paint.strokeWidth = 1.1f
+                              paint.color = Color.parseColor("#E11D48")
+                              c.drawLine(4.2f, -23f, 4.2f, -24.5f, paint)
+                              c.drawLine(4.2f, -26f, 4.5f, -27.5f, paint)
+                              paint.style = Paint.Style.FILL
+                          } else if (acc == 3) {
+                              paint.style = Paint.Style.STROKE
+                              paint.strokeCap = Paint.Cap.ROUND
+                              paint.strokeWidth = 2.4f
+                              paint.color = Color.WHITE
+                              path.reset()
+                              path.moveTo(-4.8f, -15f); path.lineTo(-4.8f, -28.5f)
+                              rect.set(-4.8f, -30.6f, -0.6f, -26.4f); path.arcTo(rect, 180f, 180f)
+                              c.drawPath(path, paint)
+                              paint.strokeWidth = 1.3f
+                              paint.color = Color.parseColor("#D62839")
+                              c.drawLine(-4.8f, -18f, -4.8f, -20f, paint)
+                              c.drawLine(-4.8f, -23.5f, -4.8f, -25.5f, paint)
+                              paint.style = Paint.Style.FILL
                           }
 
-                          // Ceinture & boucle
+                          // Belt, buckle & golden chest buttons
                           paint.color = cBelt
-                          c.drawRect(-10f, -20f, 10f, -16f, paint)
+                          c.drawRect(-10f, -20f, 10f, -16.2f, paint)
                           paint.color = cBuckle
-                          c.drawRect(-2.5f, -20.5f, 2.5f, -15.5f, paint)
+                          rect.set(-2.6f, -20.6f, 2.6f, -15.6f)
+                          c.drawRoundRect(rect, 1f, 1f, paint)
+                          paint.color = Color.parseColor("#FFD166")
+                          c.drawCircle(0f, -29.5f, 1.35f, paint)
+                          c.drawCircle(0f, -24.5f, 1.35f, paint)
 
-                          // Bras & mains
+                          // Scarf wrap + cotton fur collar
+                          paint.color = cScarf
+                          rect.set(-8.2f, -35.8f, 8.2f, -32f)
+                          c.drawRoundRect(rect, 1.8f, 1.8f, paint)
+                          paint.color = cTrim
+                          for (fx in -7..7 step 3) {
+                              c.drawCircle(fx.toFloat(), -33.2f, 2.1f, paint)
+                          }
+
+                          // Head & pointed ears
+                          paint.color = cSkin
+                          path.reset()
+                          path.moveTo(-8f, -43f); path.lineTo(-12.5f, -45.5f); path.lineTo(-7.5f, -39.5f); path.close()
+                          c.drawPath(path, paint)
+                          path.reset()
+                          path.moveTo(8f, -43f); path.lineTo(12.5f, -45.5f); path.lineTo(7.5f, -39.5f); path.close()
+                          c.drawPath(path, paint)
+                          c.drawCircle(0f, -42.2f, 8.2f, paint)
+
+                          // Hair wisps under hat
+                          paint.color = cHair
+                          path.reset()
+                          path.moveTo(-7.5f, -46.5f)
+                          path.quadTo(-5.8f, -43.2f, -3.8f, -46.2f)
+                          path.quadTo(-1.8f, -44.2f, 0f, -46.5f)
+                          path.quadTo(2.4f, -44.0f, 4.5f, -46.2f)
+                          path.quadTo(6.5f, -43.5f, 7.6f, -46.5f)
+                          path.close()
+                          c.drawPath(path, paint)
+
+                          // Rosy cheeks
+                          paint.color = Color.argb(115, 244, 114, 134)
+                          c.drawCircle(-4.6f, -40.2f, 1.65f, paint)
+                          c.drawCircle(4.6f, -40.2f, 1.65f, paint)
+
+                          // Expressive eyes + white highlight glint + periodic blink
+                          for (ex in floatArrayOf(-2.4f, 2.8f)) {
+                              if (blink > 0.5f) {
+                                  paint.style = Paint.Style.STROKE
+                                  paint.strokeWidth = 1.1f
+                                  paint.color = Color.parseColor("#252A31")
+                                  rect.set(ex - 1.4f, -44.2f, ex + 1.4f, -41.4f)
+                                  c.drawArc(rect, 18f, 144f, false, paint)
+                                  paint.style = Paint.Style.FILL
+                              } else {
+                                  paint.color = Color.WHITE
+                                  c.drawCircle(ex, -43.1f, 1.55f, paint)
+                                  paint.color = Color.parseColor("#1E242E")
+                                  c.drawCircle(ex + 0.2f, -43.1f, 1.05f, paint)
+                                  paint.color = Color.WHITE
+                                  c.drawCircle(ex + 0.55f, -43.5f, 0.45f, paint)
+                              }
+                          }
+
+                          // Eyebrows
                           paint.style = Paint.Style.STROKE
                           paint.strokeCap = Paint.Cap.ROUND
-                          paint.strokeWidth = 4f
-                          paint.color = cTunic
-                          c.drawLine(-8f, -30f, -14f, if (throwing) -36f else -23f, paint)
-                          c.drawLine(8f, -30f, 14f, -24f, paint)
+                          paint.strokeWidth = 1.05f
+                          paint.color = cHair
+                          path.reset()
+                          path.moveTo(-4.0f, -45.2f); path.quadTo(-2.4f, -46.0f, -1.1f, -45.1f)
+                          path.moveTo(1.3f, -45.1f); path.quadTo(2.8f, -46.1f, 4.3f, -45.0f)
+                          c.drawPath(path, paint)
+
+                          // Rosy nose & smile
                           paint.style = Paint.Style.FILL
-                          paint.color = cSkin
-                          c.drawCircle(-14f, if (throwing) -36f else -23f, 2.3f, paint)
-                          c.drawCircle(14f, -24f, 2.3f, paint)
-
-                          // Tete & oreilles pointues
-                          path.reset()
-                          path.moveTo(-8f, -43f); path.lineTo(-12f, -45f); path.lineTo(-7.5f, -40f); path.close()
-                          c.drawPath(path, paint)
-                          path.reset()
-                          path.moveTo(8f, -43f); path.lineTo(12f, -45f); path.lineTo(7.5f, -40f); path.close()
-                          c.drawPath(path, paint)
-                          c.drawCircle(0f, -42f, 8f, paint)
-
-                          paint.color = Color.argb(102, 244, 114, 134)
-                          c.drawCircle(-4.2f, -40.2f, 1.5f, paint)
-                          c.drawCircle(4.2f, -40.2f, 1.5f, paint)
-                          paint.color = Color.rgb(37, 42, 49)
-                          c.drawCircle(-2.5f, -43f, 0.95f, paint)
-                          c.drawCircle(2.5f, -43f, 0.95f, paint)
+                          paint.color = Color.parseColor("#F0717E")
+                          c.drawCircle(0.4f, -41.1f, 1.15f, paint)
                           paint.style = Paint.Style.STROKE
-                          paint.strokeWidth = 0.9f
-                          paint.color = Color.parseColor("#6B3B2A")
-                          rect.set(-2.4f, -41.9f, 2.4f, -37.1f)
+                          paint.strokeWidth = 0.95f
+                          paint.color = Color.parseColor("#7A3E2C")
+                          rect.set(-2.1f, -41.7f, 2.5f, -37.1f)
                           c.drawArc(rect, 27f, 126f, false, paint)
 
-                          // Bonnet pointu & pompon
+                          // Cold winter breath vapor puff
+                          if (breathA > 0.02f) {
+                              paint.style = Paint.Style.FILL
+                              paint.color = Color.argb((breathA * 115f).toInt().coerceIn(0, 255), 225, 242, 255)
+                              c.drawCircle(7.5f + (1f - breathA) * 6f, -39.2f - (1f - breathA) * 3.5f, 2.2f + (1f - breathA) * 2.8f, paint)
+                              c.drawCircle(10.5f + (1f - breathA) * 7.5f, -40.8f - (1f - breathA) * 4.5f, 1.6f + (1f - breathA) * 2.1f, paint)
+                          }
+
+                          // Front arm
+                          val frontArmX: Float
+                          val frontArmY: Float
+                          val frontArmAng: Float
+                          if (throwing) {
+                              val swing = sin(e.throwAnim * PI.toFloat() * 2f)
+                              frontArmAng = -0.8f + swing * 1.15f
+                              frontArmX = 6f; frontArmY = -30f
+                          } else if (rolling) {
+                              frontArmAng = -0.65f + sin(rollPh) * 0.35f
+                              frontArmX = 6f; frontArmY = -28f
+                          } else if (running) {
+                              frontArmAng = -sin(sp) * 0.65f
+                              frontArmX = -4f; frontArmY = -30f
+                          } else {
+                              frontArmAng = 0.25f
+                              frontArmX = -4f; frontArmY = -30f
+                          }
+                          c.save()
+                          c.translate(frontArmX, frontArmY)
+                          c.rotate(frontArmAng * 57.2958f)
+                          paint.style = Paint.Style.STROKE
+                          paint.strokeCap = Paint.Cap.ROUND
+                          paint.strokeWidth = 4.3f
+                          paint.color = cTunic
+                          val mx = if (rolling) 9f else 4.5f
+                          val my = if (rolling) 2f else 9.2f
+                          c.drawLine(0f, 0f, mx, my, paint)
                           paint.style = Paint.Style.FILL
-                          paint.color = cHatE
-                          path.reset()
-                          path.moveTo(-8.2f, -47f); path.lineTo(8.2f, -47f); path.lineTo(1.5f, -60f); path.quadTo(-4.5f, -58f, -8.2f, -47f); path.close()
-                          c.drawPath(path, paint)
                           paint.color = cTrim
-                          rect.set(-8.8f, -48.5f, 8.8f, -45.3f)
-                          c.drawRoundRect(rect, 1.5f, 1.5f, paint)
-                          c.drawCircle(1.5f, -60.5f, 2.3f, paint)
+                          c.drawCircle(mx * 0.78f, my * 0.78f, 2.2f, paint)
+                          paint.color = cBelt
+                          c.drawCircle(mx, my, 2.5f, paint)
+                          c.restore()
+
+                          // Pointed hat gradient + fur brim + bouncing night-glowing pompon
+                          paint.style = Paint.Style.FILL
+                          paint.shader = LinearGradient(-8f, -62f, 8f, -47f, cHatE, cHatDark, Shader.TileMode.CLAMP)
+                          path.reset()
+                          path.moveTo(-8.5f, -47f); path.lineTo(8.5f, -47f)
+                          path.quadTo(4.5f, -55f, 1.5f - pomBounce * 0.5f, -61f + pomBounce * 0.6f)
+                          path.quadTo(-4.8f, -58f, -8.5f, -47f); path.close()
+                          c.drawPath(path, paint)
+                          paint.shader = null
+
+                          paint.color = cTrim
+                          for (fx in floatArrayOf(-7.2f, -3.6f, 0f, 3.6f, 7.2f)) {
+                              c.drawCircle(fx, -47.2f, 2.35f, paint)
+                          }
+                          val pomX = 1.5f - pomBounce * 0.5f
+                          val pomY = -61.5f + pomBounce * 0.6f
+                          if (nightF > 0.45f) {
+                              paint.color = Color.argb(92, 255, 224, 130)
+                              c.drawCircle(pomX, pomY, 5.8f, paint)
+                          }
+                          paint.color = if (nightF > 0.45f) Color.parseColor("#FFE590") else cTrim
+                          c.drawCircle(pomX, pomY, 2.6f, paint)
 
                           if (acc == 4) {
                               paint.color = Color.parseColor("#22C55E")
@@ -6691,13 +7842,7 @@ jobs:
                               paint.style = Paint.Style.FILL
                           }
 
-                          if (e.mode == 1 && e.phase == 1) {
-                              val bx = 24f; val by = -2f
-                              paint.color = Color.rgb(235, 243, 252)
-                              if (e.buildProgress > 0.12f) c.drawCircle(bx, by - 7f, 9f * min(1f, e.buildProgress * 2f), paint)
-                              if (e.buildProgress > 0.45f) c.drawCircle(bx, by - 20f, 6.5f * min(1f, (e.buildProgress - 0.35f) * 3f), paint)
-                              if (e.buildProgress > 0.78f) c.drawCircle(bx, by - 30f, 4.8f * min(1f, (e.buildProgress - 0.65f) * 3f), paint)
-                          }
+                          c.restore()
                           c.restore()
                       }
                       for (b in elfBalls) {
