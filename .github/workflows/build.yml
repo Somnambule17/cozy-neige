@@ -1847,7 +1847,7 @@ jobs:
               private val exec = Executors.newSingleThreadExecutor()
               private val activeTracks = ArrayList<Pair<AudioTrack, Long>>()
               @Volatile var enabled = true
-              @Volatile private var visible = false
+              @Volatile var visible = false
               @Volatile var released = false
 
               fun setVisible(v: Boolean) {
