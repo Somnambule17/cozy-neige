@@ -1300,6 +1300,10 @@ class SnowWallpaperService : WallpaperService() {
         private var builtW = 0
         private var builtH = 0
         private var sceneBmp: Bitmap? = null
+        private var season = "hiver"
+        private val springEngine = SpringEngine()
+        private val summerEngine = SummerEngine()
+        private val autumnEngine = AutumnEngine()
         private var cycleOn = false
         private var simHour = 0
         private var hourNow = 23f
@@ -1818,6 +1822,42 @@ class SnowWallpaperService : WallpaperService() {
         private val plowPhoto: Bitmap? by lazy {
             try { BitmapFactory.decodeResource(this@SnowWallpaperService.resources, R.drawable.plow) } catch (e: Throwable) { null }
         }
+        private fun loadDrawnBmp(resName: String): Bitmap? {
+            val res = this@SnowWallpaperService.resources
+            val id = res.getIdentifier(resName, "drawable", packageName)
+            return if (id != 0) try { BitmapFactory.decodeResource(res, id) } catch (e: Throwable) { null } else null
+        }
+        private val mowerBodyPhoto: Bitmap? by lazy { loadDrawnBmp("mower_body_drawn") }
+        private val mowerWheelRearPhoto: Bitmap? by lazy { loadDrawnBmp("mower_wheel_rear_drawn") }
+        private val mowerWheelFrontPhoto: Bitmap? by lazy { loadDrawnBmp("mower_wheel_front_drawn") }
+        private val mowerGrassSprayPhoto: Bitmap? by lazy { loadDrawnBmp("mower_grass_spray_drawn") }
+        // Spring drawn sprites
+        private val spRabbitBmp: Bitmap? by lazy { loadDrawnBmp("rabbit") }
+        private val spFrogBmp: Bitmap? by lazy { loadDrawnBmp("frog") }
+        private val spDuckMomBmp: Bitmap? by lazy { loadDrawnBmp("duck_mom") }
+        private val spDucklingBmp: Bitmap? by lazy { loadDrawnBmp("duckling") }
+        private val spGardenerManBmp: Bitmap? by lazy { loadDrawnBmp("gardener_man") }
+        private val spGardenerWomanBmp: Bitmap? by lazy { loadDrawnBmp("gardener_woman") }
+        private val spBirdBlueBmp: Bitmap? by lazy { loadDrawnBmp("bird_blue") }
+        private val spBirdRobinBmp: Bitmap? by lazy { loadDrawnBmp("bird_robin") }
+        // Summer drawn sprites
+        private val smManBmp: Bitmap? by lazy { loadDrawnBmp("summer_man") }
+        private val smWomanBmp: Bitmap? by lazy { loadDrawnBmp("summer_woman") }
+        private val smKidBmp: Bitmap? by lazy { loadDrawnBmp("summer_kid") }
+        private val smBallBmp: Bitmap? by lazy { loadDrawnBmp("beach_ball") }
+        private val smDolphinBmp: Bitmap? by lazy { loadDrawnBmp("dolphin") }
+        private val smCrabBmp: Bitmap? by lazy { loadDrawnBmp("crab") }
+        private val smGullUpBmp: Bitmap? by lazy { loadDrawnBmp("seagull_up") }
+        private val smGullDownBmp: Bitmap? by lazy { loadDrawnBmp("seagull_down") }
+        // Autumn drawn sprites
+        private val auFoxBmp: Bitmap? by lazy { loadDrawnBmp("fox") }
+        private val auSquirrelBmp: Bitmap? by lazy { loadDrawnBmp("squirrel") }
+        private val auHedgehogBmp: Bitmap? by lazy { loadDrawnBmp("hedgehog") }
+        private val auGooseBmp: Bitmap? by lazy { loadDrawnBmp("goose") }
+        private val auWalkerWomanBmp: Bitmap? by lazy { loadDrawnBmp("walker_woman") }
+        private val auWalkerManBmp: Bitmap? by lazy { loadDrawnBmp("walker_man") }
+        private val auZombieBmp: Bitmap? by lazy { loadDrawnBmp("zombie") }
+        private val auBatBmp: Bitmap? by lazy { loadDrawnBmp("bat") }
         private var plowing = false
         private var plowX = 0f
         private var plowDir = 1f
@@ -2179,13 +2219,21 @@ class SnowWallpaperService : WallpaperService() {
                 when (event.sensor.type) {
                     Sensor.TYPE_GRAVITY -> {
                         tiltRaw = (-ax / 9.81f).coerceIn(-1f, 1f)
+                        springEngine.setDeviceTilt(tiltRaw)
+                        summerEngine.setDeviceTilt(tiltRaw)
+                        autumnEngine.setDeviceTilt(tiltRaw)
                     }
                     Sensor.TYPE_LINEAR_ACCELERATION -> {
                         checkShake(sqrt(ax * ax + ay * ay + az * az), event.timestamp)
                     }
                     Sensor.TYPE_ACCELEROMETER -> {
                         gxFilt += (ax - gxFilt) * 0.1f
-                        if (gravSensor == null) tiltRaw = (-gxFilt / 9.81f).coerceIn(-1f, 1f)
+                        if (gravSensor == null) {
+                            tiltRaw = (-gxFilt / 9.81f).coerceIn(-1f, 1f)
+                            springEngine.setDeviceTilt(tiltRaw)
+                            summerEngine.setDeviceTilt(tiltRaw)
+                            autumnEngine.setDeviceTilt(tiltRaw)
+                        }
                         if (linearSensor == null) {
                             checkShake(abs(sqrt(ax * ax + ay * ay + az * az) - 9.81f), event.timestamp)
                         }
@@ -2241,6 +2289,9 @@ class SnowWallpaperService : WallpaperService() {
             snowmanInit = false
             snowmanX = w * 0.22f
             loadSettings()
+            springEngine.resize(width, height)
+            summerEngine.resize(width, height)
+            autumnEngine.resize(width, height)
             bgStamp = -1L
             loadBackground()
             ensureScene()
@@ -2371,6 +2422,18 @@ class SnowWallpaperService : WallpaperService() {
                             showWeatherPopupOverIcons()
                             return
                         }
+                    }
+                    if (season == "printemps") {
+                        springEngine.pointerDown(event.x, event.y)
+                        return
+                    }
+                    if (season == "ete") {
+                        summerEngine.pointerDown(event.x, event.y)
+                        return
+                    }
+                    if (season == "automne") {
+                        autumnEngine.pointerDown(event.x, event.y)
+                        return
                     }
                     tapStalactite(event.x, event.y)
 
@@ -2643,6 +2706,18 @@ class SnowWallpaperService : WallpaperService() {
                 MotionEvent.ACTION_MOVE -> {
                     touchX = event.x
                     touchY = event.y
+                    if (season == "printemps") {
+                        if (touchActive) springEngine.pointerMove(event.x, event.y)
+                        return
+                    }
+                    if (season == "ete") {
+                        if (touchActive) summerEngine.pointerMove(event.x, event.y)
+                        return
+                    }
+                    if (season == "automne") {
+                        if (touchActive) autumnEngine.pointerMove(event.x, event.y)
+                        return
+                    }
                     val heldRider = draggingChairRider
                     if (heldRider != null) {
                         val ch = heldRider.chair
@@ -2790,6 +2865,18 @@ class SnowWallpaperService : WallpaperService() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     touchActive = false
+                    if (season == "printemps") {
+                        springEngine.pointerUp()
+                        return
+                    }
+                    if (season == "ete") {
+                        summerEngine.pointerUp()
+                        return
+                    }
+                    if (season == "automne") {
+                        autumnEngine.pointerUp()
+                        return
+                    }
                     val heldRider = draggingChairRider
                     if (heldRider != null) {
                         draggingChairRider = null
@@ -3302,6 +3389,15 @@ class SnowWallpaperService : WallpaperService() {
         private fun loadSettings() {
             if (w == 0 || h == 0) return
             val sp = getSharedPreferences("cozy", MODE_PRIVATE)
+            val sPref = sp.getString("season", "hiver") ?: "hiver"
+            season = if (sPref == "printemps" || sPref == "ete" || sPref == "automne") sPref else "hiver"
+            springEngine.setMowerSprites(mowerBodyPhoto, mowerWheelRearPhoto, mowerWheelFrontPhoto, mowerGrassSprayPhoto)
+            springEngine.setSpringSprites(spRabbitBmp, spFrogBmp, spDuckMomBmp, spDucklingBmp, spGardenerManBmp, spGardenerWomanBmp, spBirdBlueBmp, spBirdRobinBmp)
+            summerEngine.setSummerSprites(smManBmp, smWomanBmp, smKidBmp, smBallBmp, smDolphinBmp, smCrabBmp, smGullUpBmp, smGullDownBmp)
+            autumnEngine.setAutumnSprites(auFoxBmp, auSquirrelBmp, auHedgehogBmp, auGooseBmp, auWalkerWomanBmp, auWalkerManBmp, auZombieBmp, auBatBmp)
+            springEngine.loadSettings(sp)
+            summerEngine.loadSettings(sp)
+            autumnEngine.loadSettings(sp)
             auroraOn = sp.getBoolean("aurora_on", false)
             auroraColor = sp.getInt("aurora_color", 0).coerceIn(0, 9)
             snowOn = sp.getBoolean("snow_on", true)
@@ -3632,6 +3728,9 @@ class SnowWallpaperService : WallpaperService() {
             bgW = w
             bgH = h
             bgBmp = null
+            springEngine.setBgImage(null)
+            summerEngine.setBgImage(null)
+            autumnEngine.setBgImage(null)
             bgLuma = 0f
             if (!sp.getBoolean("hasbg", false)) return
             try {
@@ -3658,8 +3757,14 @@ class SnowWallpaperService : WallpaperService() {
                     }
                 }
                 bgLuma = sum / 256f
+                springEngine.setBgImage(out)
+                summerEngine.setBgImage(out)
+                autumnEngine.setBgImage(out)
             } catch (e: Throwable) {
                 bgBmp = null
+                springEngine.setBgImage(null)
+                summerEngine.setBgImage(null)
+                autumnEngine.setBgImage(null)
             }
         }
 
@@ -7262,6 +7367,21 @@ class SnowWallpaperService : WallpaperService() {
 
         private fun update(dt: Float) {
             t += dt
+            if (season == "printemps") {
+                springEngine.setBatterySaver(effectiveBatterySaver)
+                springEngine.step(dt)
+                return
+            }
+            if (season == "ete") {
+                summerEngine.setBatterySaver(effectiveBatterySaver)
+                summerEngine.step(dt)
+                return
+            }
+            if (season == "automne") {
+                autumnEngine.setBatterySaver(effectiveBatterySaver)
+                autumnEngine.step(dt)
+                return
+            }
             updateElves(dt)
             updateChairlift(dt)
             updateIcicles(dt)
@@ -9769,6 +9889,18 @@ class SnowWallpaperService : WallpaperService() {
         }
 
         private fun render(c: Canvas) {
+            if (season == "printemps") {
+                springEngine.render(c)
+                return
+            }
+            if (season == "ete") {
+                summerEngine.render(c)
+                return
+            }
+            if (season == "automne") {
+                autumnEngine.render(c)
+                return
+            }
             paint.shader = null
             paint.colorFilter = null
             paint.xfermode = null
